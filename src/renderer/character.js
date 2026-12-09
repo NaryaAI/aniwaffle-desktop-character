@@ -51,7 +51,7 @@ function blink() {
 })()
 
 // ---------- acting: the Waffle tags she is saying change her eyes and move her ----------
-// Lumi is only drawn happy, so other tags (sad, angry, afraid, disgusted, sighing, crying…) are left to her voice.
+// There are no drawings yet for other tags (sad, angry, afraid, disgusted, sighing, crying…): her voice plays them.
 
 const EYES = { surprised: 'surprised', embarrassed: 'proud' } // while inside the span; happy keeps her usual eyes
 const POSES = { embarrassed: 'shy', whispering: 'whisper', shouting: 'shout' } // held while inside the span

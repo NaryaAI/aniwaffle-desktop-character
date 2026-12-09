@@ -4,7 +4,7 @@ larissa/aniwaffle-lumi-update-1209, docs/lumi-update/assets/expr, 970x1280, one 
 base = neutral. Mouth boxes and the closed/half/wide choice follow her pipeline_d.py
 (closed = neutral, half = mouth-open, wide = smile-open). Blink and laughing = proud's closed eyes;
 <surprised> = surprised's wide eyes (her mouth still follows the voice).
-Lumi is only ever drawn happy: no other expressions.
+Only the expressions drawn so far (neutral, mouth shapes, proud, surprised).
 Run: python3 scripts/build-lumi.py  (needs Pillow and numpy)"""
 import json
 import numpy as np

@@ -45,7 +45,7 @@ DESKTOP_CHARACTER_LLM_PROVIDER=openai DESKTOP_CHARACTER_LLM_API_KEY=… npm star
   - `<happy>`：弹一下。
   - `<embarrassed>`：眯眼笑，身体歪一点。
   - `<whispering>`：往前凑一点；`<shouting>`：身体放大一点。
-  - 其他标签（难过、生气、害怕、叹气、哭等）只靠声音演：Lumi 只画开心的样子。
+  - 其他标签（难过、生气、害怕、叹气、哭等）现在只靠声音演：还没有这些表情的图，有了图再加。
   - 被打断、暂停或说完时马上回到平常的脸；系统开了「减少动态效果」时不做小动作。
 
   她不说话时会播 Larissa 的动作片段（嘴闭着、背景透明，和立绘对齐）：你开口说话时拢耳朵听或凑近点头（8 秒内不重复），通话接通时挥手，挂断时大幅挥手告别。她一出声，片段马上停，换回立绘。
@@ -61,7 +61,7 @@ ANIWAFFLE_API_KEY=… ANIWAFFLE_URL=https://dev.aniwaffle.com npm test
 
 ## Lumi 的图
 
-来源是 Larissa 在 animated-waffle 的分支 `larissa/aniwaffle-lumi-update-1209`，目录 `docs/lumi-update/`（Git LFS）。规则：**Lumi 只画开心的样子，不加难过、生气、疲惫的表情。**
+来源是 Larissa 在 animated-waffle 的分支 `larissa/aniwaffle-lumi-update-1209`，目录 `docs/lumi-update/`（Git LFS）。
 
 `assets/lumi/` 是从 `docs/lumi-update/assets/expr/` 的 970×1280 表情图生成的：底图用 `neutral`，嘴用 `mouth-open`（半开）和 `smile-open`（大开），眨眼和笑用 `proud` 的闭眼，惊讶用 `surprised` 的睁大眼。要重新生成，把那个目录放到 `assets/lumi-source/larissa-lumi-update-1209/expr/`（不进仓库），然后：
 
