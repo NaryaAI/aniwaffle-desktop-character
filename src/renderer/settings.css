@@ -1,0 +1,39 @@
+:root {
+  --blue: #6f8cff;
+  --ink: #2b3150;
+  --muted: #7b84a6;
+  --line: #dfe6ff;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "PingFang SC", sans-serif;
+  font-size: 14px;
+  color: var(--ink);
+}
+body { margin: 0; background: #f7f9ff; }
+form { max-width: 520px; margin: 0 auto; padding: 20px 20px 84px; }
+header { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+header img { width: 44px; height: 44px; border-radius: 50%; background: white; border: 1px solid var(--line); }
+h1 { font-size: 18px; margin: 0 0 2px; }
+header p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+section { background: white; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-top: 14px; }
+h2 { font-size: 14px; margin: 0 0 10px; color: var(--blue); }
+label { display: block; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+label:first-of-type { margin-top: 0; }
+input, select, textarea {
+  display: block; width: 100%; box-sizing: border-box; margin-top: 5px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 9px; background: #fbfcff; color: var(--ink); font: inherit;
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid rgb(111 140 255 / 0.35); border-color: var(--blue); }
+textarea { resize: vertical; line-height: 1.5; }
+small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.row label { margin: 0; }
+.link { border: 0; background: none; color: var(--blue); padding: 0; margin-top: 8px; font: inherit; font-size: 12.5px; cursor: pointer; }
+footer {
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px;
+  padding: 12px 20px; background: rgb(247 249 255 / 0.94); border-top: 1px solid var(--line);
+}
+#result { flex: 1; font-size: 13px; color: var(--muted); }
+#result.error { color: #c2416b; }
+#save { border: 0; border-radius: 999px; background: var(--blue); color: white; padding: 9px 22px; font: inherit; cursor: pointer; }
+#save:disabled { opacity: .6; cursor: default; }
+[hidden] { display: none !important; }

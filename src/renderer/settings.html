@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Lumi 设置</title>
+  <link rel="stylesheet" href="settings.css">
+  <script type="module" src="settings.js"></script>
+</head>
+<body>
+  <form id="form" autocomplete="off">
+    <header>
+      <img src="../../assets/lumi/tray@2x.png" alt="">
+      <div>
+        <h1>Lumi 设置</h1>
+        <p>key 只存在这台电脑的系统钥匙串里。Lumi 只连 Aniwaffle 和你在这里选的服务。</p>
+      </div>
+    </header>
+
+    <section>
+      <h2>声音 · Aniwaffle</h2>
+      <label>API key
+        <input id="aw-key" type="password" spellcheck="false">
+        <small>在 <span class="mono">aniwaffle.com/app/keys</span> 创建。</small>
+      </label>
+      <label>服务器
+        <select id="aw-base">
+          <option value="https://aniwaffle.com">aniwaffle.com</option>
+          <option value="https://jp.aniwaffle.com">jp.aniwaffle.com（在日本用这个，更快）</option>
+        </select>
+      </label>
+      <div class="row">
+        <label>声音
+          <select id="aw-voice"></select>
+          <small id="aw-voice-note"></small>
+        </label>
+        <label>模型
+          <select id="aw-model"></select>
+        </label>
+      </div>
+    </section>
+
+    <section>
+      <h2>大脑 · LLM</h2>
+      <label>服务
+        <select id="llm-provider"></select>
+      </label>
+      <label id="llm-key-row">API key
+        <input id="llm-key" type="password" spellcheck="false">
+      </label>
+      <label>模型
+        <input id="llm-model" type="text" spellcheck="false">
+      </label>
+      <label id="llm-base-row">接口地址
+        <input id="llm-base" type="url" spellcheck="false">
+      </label>
+    </section>
+
+    <section>
+      <h2>耳朵 · 语音识别</h2>
+      <label>服务
+        <select id="asr-provider"></select>
+      </label>
+      <label id="asr-key-row">API key
+        <input id="asr-key" type="password" spellcheck="false">
+      </label>
+      <label>你说的语言
+        <select id="asr-language">
+          <option value="">自动（日语、中文、英语）</option>
+          <option value="ja">日本語</option>
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+    </section>
+
+    <section>
+      <h2>人设</h2>
+      <label>Lumi 的设定（发给 LLM 的系统提示）
+        <textarea id="persona" rows="6" spellcheck="false"></textarea>
+      </label>
+      <button id="persona-reset" type="button" class="link">恢复默认设定</button>
+    </section>
+
+    <footer>
+      <span id="result" role="status"></span>
+      <button id="save" type="submit">保存</button>
+    </footer>
+  </form>
+</body>
+</html>
