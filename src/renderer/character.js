@@ -1,4 +1,4 @@
-import { cutAt, spokenText } from '../shared/beats.js'
+import { actingAt, cutAt, spokenText } from '../shared/beats.js'
 
 const api = window.api
 const $ = (id) => document.getElementById(id)
@@ -6,11 +6,11 @@ const stage = $('stage')
 let status = { missing: [], hasAsr: false, mode: 'ptt', ready: false }
 let reply = { raw: '', from: null, cut: false, done: false } // the reply being spoken
 
-// ---------- Lumi: one base image, three pixel-aligned layers (two mouths, closed eyes) ----------
+// ---------- Lumi: one base image, pixel-aligned layers (two mouths, closed eyes, wide eyes) ----------
 
 const layers = await (await fetch('../../assets/lumi/layers.json')).json()
 const [W, H] = layers.size
-for (const name of ['mouth-open', 'smile-open', 'proud']) {
+for (const name of ['mouth-open', 'smile-open', 'proud', 'surprised']) {
   const [x0, y0, x1] = layers[name]
   Object.assign($(name).style, { left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`, width: `${((x1 - x0) / W) * 100}%` })
 }
@@ -29,9 +29,18 @@ function setMouth(next) {
   $('smile-open').style.opacity = next === 'wide' ? 1 : 0
 }
 
+// Eyes: her usual ones (base), closed (proud) or wide (surprised). A blink closes them whatever they are.
+let eyes = null
+let blinking = false
+function showEyes() {
+  $('proud').style.opacity = blinking || eyes === 'proud' ? 1 : 0
+  $('surprised').style.opacity = !blinking && eyes === 'surprised' ? 1 : 0
+}
+
 function blink() {
-  $('proud').style.opacity = 1
-  setTimeout(() => { $('proud').style.opacity = 0 }, 120)
+  blinking = true
+  showEyes()
+  setTimeout(() => { blinking = false; showEyes() }, 120)
 }
 ;(function blinkLater() {
   setTimeout(() => {
@@ -40,6 +49,62 @@ function blink() {
     blinkLater()
   }, 2500 + Math.random() * 3500)
 })()
+
+// ---------- acting: the Waffle tags she is saying change her eyes and move her ----------
+// Lumi is only drawn happy, so other tags (sad, angry, afraid, disgusted, sighing, crying…) are left to her voice.
+
+const EYES = { surprised: 'surprised', embarrassed: 'proud' } // while inside the span; happy keeps her usual eyes
+const POSES = { embarrassed: 'shy', whispering: 'whisper', shouting: 'shout' } // held while inside the span
+const ENTER = { happy: 'hop', surprised: 'recoil' } // one move as the span starts
+const SOUNDS = { laughing: { eyes: 'proud', move: 'hop2', ms: 900 }, gasping: { eyes: 'surprised', move: 'recoil', ms: 600 } }
+const MOVES = {
+  hop: [[{ translate: '0 0' }, { translate: '0 -12px', offset: 0.4 }, { translate: '0 0' }], 320],
+  hop2: [[{ translate: '0 0' }, { translate: '0 -10px', offset: 0.2 }, { translate: '0 0', offset: 0.45 }, { translate: '0 -8px', offset: 0.65 }, { translate: '0 0' }], 800],
+  recoil: [[{ translate: '0 0' }, { translate: '0 9px', offset: 0.25 }, { translate: '0 0' }], 450],
+}
+const still = matchMedia('(prefers-reduced-motion: reduce)')
+const character = $('character')
+let spans = []
+let pose = ''
+let soundsDone = 0 // of the reply being spoken
+let sound = { eyes: null, until: 0 }
+let moving
+
+function move(name) {
+  if (still.matches || !MOVES[name]) return
+  moving?.cancel()
+  const [frames, ms] = MOVES[name]
+  moving = character.animate(frames, { duration: ms, easing: 'ease-out' })
+}
+
+/** `now` is what actingAt gives at her voice, or null for her usual face (not speaking, paused, cut off). */
+function act(now) {
+  const next = now?.spans ?? []
+  if (!now) {
+    sound.until = 0
+    if (moving?.playState === 'running') moving.cancel()
+  }
+  for (const span of next) if (!spans.includes(span)) move(ENTER[span])
+  for (const name of now?.sounds.slice(soundsDone) ?? []) {
+    if (!SOUNDS[name]) continue
+    move(SOUNDS[name].move)
+    sound = { eyes: SOUNDS[name].eyes, until: performance.now() + SOUNDS[name].ms }
+  }
+  if (now) soundsDone = now.sounds.length
+  spans = next
+  const inner = (map) => map[next.findLast((span) => map[span])]
+  const nextEyes = (performance.now() < sound.until && sound.eyes) || inner(EYES) || null
+  if (nextEyes !== eyes) {
+    eyes = nextEyes
+    showEyes()
+  }
+  const nextPose = inner(POSES) ?? ''
+  if (nextPose !== pose) {
+    if (pose) character.classList.remove(pose)
+    if (nextPose) character.classList.add(nextPose)
+    pose = nextPose
+  }
+}
 
 // ---------- her voice: segments from the main process, played back to back ----------
 
@@ -116,8 +181,10 @@ const wave = new Float32Array(analyser.fftSize)
   const rms = Math.sqrt(sum / wave.length)
   setMouth(out.state !== 'running' ? 'closed' : rms > WIDE ? 'wide' : rms > HALF ? 'half' : 'closed') // paused: the analyser keeps its last frame
   if (reply.from !== null && !reply.cut && !reply.done && out.currentTime >= reply.from) {
-    setSay(spokenText(cutAt(reply.raw, out.currentTime - reply.from)).trim())
-  }
+    const said = cutAt(reply.raw, out.currentTime - reply.from)
+    setSay(spokenText(said).trim())
+    act(out.state === 'running' ? actingAt(reply.raw, said) : null) // paused: her usual face until she goes on
+  } else act(null)
   requestAnimationFrame(lipSync)
 })()
 
@@ -148,6 +215,7 @@ api.on('agent:state', (state) => {
   stage.classList.toggle('hearing', state === 'listening')
   if (state === 'thinking') {
     reply = { raw: '', from: null, cut: false, done: false }
+    soundsDone = 0
     setSay('')
     bubble.classList.add('thinking')
     showBubble()

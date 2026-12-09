@@ -16,7 +16,7 @@ npm start
 - **声音 · Aniwaffle**：API key（在 aniwaffle.com/app/keys 创建）、服务器、声音、模型。
 - **大脑 · LLM**：OpenAI、Anthropic、Gemini、xAI、OpenRouter、Groq、DeepSeek、本机 Ollama，或任何 OpenAI 兼容接口。
 - **耳朵 · 语音识别**：Soniox（实时）、OpenAI、Groq，或不用语音只打字。
-- **人设**：默认是日语的 Lumi。
+- **人设**：默认是说日语的 Lumi；设定本身用英文写，方便调。
 
 key 用系统钥匙串加密后存在本机（Electron `safeStorage`），界面上只显示「已保存」。
 
@@ -38,8 +38,15 @@ DESKTOP_CHARACTER_LLM_PROVIDER=openai DESKTOP_CHARACTER_LLM_API_KEY=… npm star
 
 - `src/main/agent.js`：语音对话。用 LiveKit Agents JS 的 `AgentSession`，直接跑在 Electron 主进程里，不连任何 LiveKit 服务器。麦克风和播放通过 IPC 接到窗口；打断、轮次、VAD 都由框架处理。被打断时，只把她实际念到的部分记进对话历史，下一次请求 LLM 能看到。
 - `src/main/waffle-tts.js`：Aniwaffle 的流式 TTS 插件（`/v1/tts/stream`），按句子 flush，会预先连好下一条 WebSocket。
-- `src/shared/beats.js`：按 Waffle 的语速估算她念到了哪里（假名 1 拍、汉字 2 拍，约每秒 5.5 拍）。字幕按这个速度出字，打断时按这个位置截断。
-- `src/renderer/character.*`：角色窗口。透明、置顶、点得穿；嘴型按音量在闭、半开、大开之间切换，会眨眼。
+- `src/shared/beats.js`：按 Waffle 的语速估算她念到了哪里（假名 1 拍、汉字 2 拍，约每秒 5.5 拍）。字幕按这个速度出字，打断时按这个位置截断；表情也按这个位置看她正说到哪个 Waffle 标签。
+- `src/renderer/character.*`：角色窗口。透明、置顶、点得穿；嘴型按音量在闭、半开、大开之间切换，会眨眼。她说到回复里的 Waffle 标签时会换表情、做小动作，嘴照常跟着声音：
+  - `<surprised>`、`[gasping]`：睁大眼，往后一缩。
+  - `[laughing]`：眯眼笑，弹两下（0.9 秒）。
+  - `<happy>`：弹一下。
+  - `<embarrassed>`：眯眼笑，身体歪一点。
+  - `<whispering>`：往前凑一点；`<shouting>`：身体放大一点。
+  - 其他标签（难过、生气、害怕、叹气、哭等）只靠声音演：Lumi 只画开心的样子。
+  - 被打断、暂停或说完时马上回到平常的脸；系统开了「减少动态效果」时不做小动作。
 - `src/renderer/settings.*`：设置页。
 
 ## 测试

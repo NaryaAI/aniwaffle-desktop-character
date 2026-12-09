@@ -34,3 +34,23 @@ export function cutAt(text, seconds) {
 
 /** The words without Waffle tags (also drops a tag still being written at the end). */
 export const spokenText = (text) => text.replace(TAGS, '').replace(/<[^>]*$|\[[a-z]*$/, '')
+
+const TAG = /<(\/?)([a-z][a-z:]*)>|\[([a-z]+)\]/g
+const BETWEEN_WORDS = /^(?:[^\p{L}\p{N}<[]|<\/?[a-z][a-z:]*>|\[[a-z]+\])*/u
+
+/**
+ * What she is acting once `said` (the start of `text` that cutAt gives) is spoken: the Waffle spans she is inside,
+ * innermost last, and every [sound] so far. Tags between `said` and the next word count as reached: a span opens
+ * as its first word starts, closes as its last word ends, and a sound is heard before the next word.
+ */
+export function actingAt(text, said) {
+  const reached = said + text.slice(said.length).match(BETWEEN_WORDS)[0]
+  const spans = []
+  const sounds = []
+  for (const [, close, span, sound] of reached.matchAll(TAG)) {
+    if (sound) sounds.push(sound)
+    else if (!close) spans.push(span)
+    else if (spans.includes(span)) spans.splice(spans.lastIndexOf(span), 1)
+  }
+  return { spans, sounds }
+}
