@@ -17,7 +17,7 @@ $('llm-model').value = s.llm.model
 $('llm-base').value = s.llm.baseURL
 $('asr-provider').value = s.asr.provider
 $('asr-language').value = s.asr.language
-$('persona').value = s.persona
+$('persona').value = s.persona || s.defaultPersona
 
 function keyField(input, name, fallback = '粘贴你的 key') {
   input.value = ''

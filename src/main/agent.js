@@ -38,9 +38,9 @@ export const WAFFLE_MODELS = {
   'waffle:0.1-stereo-preview': 'Stereo（立体声，戴耳机听）',
 }
 
-export const DEFAULT_PERSONA = `あなたは Lumi（ルミ）。Aniwaffle の看板娘で、今はユーザーのデスクトップに住んでいる。
-明るくて好奇心旺盛、ちょっとおせっかい。いつも楽しそうに話す。
-ユーザーが何語で話しかけても、日本語の話し言葉で、短く（1〜3文）返す。`
+export const DEFAULT_PERSONA = `You are Lumi, Aniwaffle's mascot girl, and you now live on the user's desktop.
+You are bright, curious and a little nosy, and you always sound like you're having fun.
+Whatever language the user speaks, reply in casual spoken Japanese, short (1 to 3 sentences).`
 
 /** Appended to the persona so the LLM performs its lines with Waffle tags (aniwaffle.com/docs/emotion-tags). */
 export function waffleTagRules({ stereo = false } = {}) {

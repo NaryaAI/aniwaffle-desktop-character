@@ -21,7 +21,7 @@ const DEFAULTS = {
   aniwaffle: { baseUrl: 'https://aniwaffle.com', voiceId: 'builtin_voice_051', model: 'waffle:0.1-flash-preview' },
   llm: { provider: 'openai', model: '', baseURL: '' },
   asr: { provider: 'soniox', language: '' },
-  persona: DEFAULT_PERSONA,
+  persona: '', // empty = DEFAULT_PERSONA, so a new default reaches everyone who never edited it
 }
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
 let stored = { ...structuredClone(DEFAULTS), keys: {} }
@@ -30,7 +30,7 @@ function loadSettings() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))
     for (const k of ['aniwaffle', 'llm', 'asr']) stored[k] = { ...DEFAULTS[k], ...saved[k] }
-    stored.persona = saved.persona || DEFAULT_PERSONA
+    stored.persona = saved.persona || ''
     stored.keys = saved.keys ?? {}
   } catch {}
 }
@@ -152,7 +152,8 @@ ipcMain.handle('settings:save', async (_e, next) => {
   stored.aniwaffle = { ...stored.aniwaffle, ...pick(next.aniwaffle, ['baseUrl', 'voiceId', 'model']) }
   stored.llm = { ...stored.llm, ...pick(next.llm, ['provider', 'model', 'baseURL']) }
   stored.asr = { ...stored.asr, ...pick(next.asr, ['provider', 'language']) }
-  stored.persona = String(next.persona ?? '').trim() || DEFAULT_PERSONA
+  const persona = String(next.persona ?? '').trim()
+  stored.persona = persona === DEFAULT_PERSONA ? '' : persona
   for (const [name, value] of Object.entries(next.keys ?? {})) {
     if (value === null) setKey(name, '')
     else if (typeof value === 'string' && value.trim()) setKey(name, value.trim())
