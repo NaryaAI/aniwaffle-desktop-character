@@ -8,10 +8,10 @@ import { createUpdater } from './updater.cjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const preload = path.join(root, 'src/preload.cjs')
-const page = (name) => `lumi://app/src/renderer/${name}.html`
+const page = (name) => `aniwaffle://app/src/renderer/${name}.html`
 
-// The pages load as lumi://app/… so they are a secure context (microphone, AudioWorklet) and can fetch their assets.
-protocol.registerSchemesAsPrivileged([{ scheme: 'lumi', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
+// The pages load as aniwaffle://app/… so they are a secure context (microphone, AudioWorklet) and can fetch their assets.
+protocol.registerSchemesAsPrivileged([{ scheme: 'aniwaffle', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -48,11 +48,11 @@ function setKey(name, value) {
   else delete stored.keys[name]
 }
 
-/** What the session runs with: saved settings, then env vars for development (ANIWAFFLE_API_KEY, LUMI_LLM_*). */
+/** What the session runs with: saved settings, then env vars for development (ANIWAFFLE_API_KEY, DESKTOP_CHARACTER_LLM_*). */
 function effectiveConfig() {
   const env = process.env
-  const llm = env.LUMI_LLM_PROVIDER && !getKey(keyName('llm', stored.llm.provider))
-    ? { provider: env.LUMI_LLM_PROVIDER, model: env.LUMI_LLM_MODEL ?? '', baseURL: env.LUMI_LLM_BASE_URL ?? '', apiKey: env.LUMI_LLM_API_KEY ?? '' }
+  const llm = env.DESKTOP_CHARACTER_LLM_PROVIDER && !getKey(keyName('llm', stored.llm.provider))
+    ? { provider: env.DESKTOP_CHARACTER_LLM_PROVIDER, model: env.DESKTOP_CHARACTER_LLM_MODEL ?? '', baseURL: env.DESKTOP_CHARACTER_LLM_BASE_URL ?? '', apiKey: env.DESKTOP_CHARACTER_LLM_API_KEY ?? '' }
     : { ...stored.llm, apiKey: getKey(keyName('llm', stored.llm.provider)) }
   const asrKey = stored.asr.provider === 'none' ? '' : getKey(keyName('asr', stored.asr.provider))
   return {
@@ -212,13 +212,13 @@ function openSettings() {
 
 // ---------- updates (installed builds only; updater.cjs, from waffle-vtuber, owns checking and downloading) ----------
 // The tray menu shows the version and update state at the top. A downloaded update installs on 「重启以更新」 (greyed
-// out during a call) or when the app quits. LUMI_UPDATE_FEED_URL overrides the feed built into the app
+// out during a call) or when the app quits. DESKTOP_CHARACTER_UPDATE_FEED_URL overrides the feed built into the app
 // (package.json build.publish), for testing an installed copy against a local feed.
 
 let updater
 function startUpdater() {
   updater = createUpdater({
-    autoUpdater: electronUpdater.autoUpdater, enabled: app.isPackaged, feedUrl: process.env.LUMI_UPDATE_FEED_URL || undefined,
+    autoUpdater: electronUpdater.autoUpdater, enabled: app.isPackaged, feedUrl: process.env.DESKTOP_CHARACTER_UPDATE_FEED_URL || undefined,
     autoInstallOnAppQuit: true, isLive: () => mode === 'call', onLog: (m) => console.info('update: ' + m),
     onStatus: (s) => {
       tray?.setToolTip(s.state === 'ready' ? `Lumi · ${s.version} 已下载，重启即可更新` : 'Lumi')
@@ -270,7 +270,7 @@ function updateTray() {
 }
 
 app.whenReady().then(() => {
-  protocol.handle('lumi', (req) => {
+  protocol.handle('aniwaffle', (req) => {
     const file = path.normalize(path.join(root, decodeURIComponent(new URL(req.url).pathname)))
     if (!file.startsWith(root + path.sep)) return new Response('not found', { status: 404 })
     return net.fetch(pathToFileURL(file).href)

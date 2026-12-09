@@ -77,7 +77,7 @@ export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion },
   const manifest = parseManifest(localManifestBytes);
   if (manifest.version !== expectedVersion) throw new Error("Feed version does not match the package release version.");
   const escapedVersion = manifest.version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const expectedName = new RegExp(`^Lumi-${escapedVersion}-arm64\\.(?:zip|dmg)$`);
+  const expectedName = new RegExp(`^aniwaffle-desktop-character-${escapedVersion}-arm64\\.(?:zip|dmg)$`);
   if (!Array.isArray(manifest.files) || manifest.files.length === 0) throw new Error("The feed contains no installers.");
   const files = new Map();
   for (const file of manifest.files) {

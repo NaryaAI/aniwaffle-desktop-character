@@ -27,9 +27,9 @@
     "patch-package": "8.0.1"
   },
   "build": {
-    "appId": "ai.narya.lumi",
+    "appId": "ai.narya.aniwaffle-desktop-character",
     "productName": "Lumi",
-    "artifactName": "Lumi-${version}-${arch}.${ext}",
+    "artifactName": "aniwaffle-desktop-character-${version}-${arch}.${ext}",
     "directories": {
       "output": "release"
     },
@@ -71,11 +71,11 @@
       }
     },
     "dmg": {
-      "title": "Lumi ${version}"
+      "title": "${productName} ${version}"
     },
     "publish": {
       "provider": "generic",
-      "url": "https://storage.googleapis.com/aniwaffle-lumi-releases"
+      "url": "https://storage.googleapis.com/aniwaffle-desktop-character-releases"
     }
   }
 }

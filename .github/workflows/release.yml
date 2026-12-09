@@ -2,7 +2,7 @@ name: Release macOS app
 
 # A tag vX.Y.Z equal to the package.json version, on main, builds an arm64 DMG and ZIP, signed and notarized with the
 # repository's Apple secrets (same names as companion-desk), puts the build on the update feed
-# (gs://aniwaffle-lumi-releases) that installed copies update from, and publishes the DMG as a GitHub Release.
+# (gs://aniwaffle-desktop-character-releases) that installed copies update from, and publishes the DMG as a GitHub Release.
 # vX.Y.Z-beta.N → GitHub pre-release only; the update feed carries stable versions only.
 # Manual runs build unsigned and publish nothing.
 on:
@@ -105,7 +105,7 @@ jobs:
           zips=(release/*.zip)
           test "${#zips[@]}" -eq 1
           test -f release/latest-mac.yml
-          grep -q "url: https://storage.googleapis.com/aniwaffle-lumi-releases" "$app/Contents/Resources/app-update.yml"
+          grep -q "url: https://storage.googleapis.com/aniwaffle-desktop-character-releases" "$app/Contents/Resources/app-update.yml"
           hdiutil verify "${dmgs[0]}"
           if [ "$SIGNED" = true ]; then
             codesign --verify --deep --strict --verbose=2 "$app"
@@ -127,8 +127,8 @@ jobs:
         if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: projects/893689587449/locations/global/workloadIdentityPools/github/providers/aniwaffle-lumi
-          service_account: aniwaffle-lumi-releases@brewly-390102.iam.gserviceaccount.com
+          workload_identity_provider: projects/893689587449/locations/global/workloadIdentityPools/github/providers/aniwaffle-desktop-character
+          service_account: aniwaffle-desktop-character@brewly-390102.iam.gserviceaccount.com
 
       - name: Setup gcloud
         if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
@@ -139,7 +139,7 @@ jobs:
         if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
-        run: node .github/scripts/publish-update-feed.mjs --release-dir release --bucket aniwaffle-lumi-releases --version "$RELEASE_VERSION"
+        run: node .github/scripts/publish-update-feed.mjs --release-dir release --bucket aniwaffle-desktop-character-releases --version "$RELEASE_VERSION"
 
       - name: Publish GitHub Release
         if: github.ref_type == 'tag'

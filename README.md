@@ -31,7 +31,7 @@ key 用系统钥匙串加密后存在本机（Electron `safeStorage`），界面
 
 ```bash
 ANIWAFFLE_API_KEY=… ANIWAFFLE_URL=https://dev.aniwaffle.com \
-LUMI_LLM_PROVIDER=openai LUMI_LLM_API_KEY=… npm start
+DESKTOP_CHARACTER_LLM_PROVIDER=openai DESKTOP_CHARACTER_LLM_API_KEY=… npm start
 ```
 
 ## 结构
@@ -80,9 +80,9 @@ npm run dist:mac -- -c.mac.notarize=false
 - 菜单栏 Lumi 的菜单顶上显示版本和更新状态，也可以手动「检查更新」。
 - 下好后选「重启以更新」装上（通话中不可用，挂断后可以），或者退出时自动装。
 
-更新源是公开的 GCS bucket `aniwaffle-lumi-releases`（`https://storage.googleapis.com/aniwaffle-lumi-releases`，写在 `package.json` 的 `build.publish` 里，打进 app）。只有打 tag 的发版能写：GitHub 用 Workload Identity 登录 Google Cloud（provider `github/aniwaffle-lumi`，只认这个仓库的 tag；服务账号 `aniwaffle-lumi-releases@brewly-390102` 只能写这个 bucket），用 `.github/scripts/publish-update-feed.mjs` 上传：带版本号的 ZIP、DMG、blockmap 只传一次、从不覆盖，`latest-mac.yml` 最后更新，而且只会往新版本走。不要手动改 bucket。
+更新源是公开的 GCS bucket `aniwaffle-desktop-character-releases`（`https://storage.googleapis.com/aniwaffle-desktop-character-releases`，写在 `package.json` 的 `build.publish` 里，打进 app）。只有打 tag 的发版能写：GitHub 用 Workload Identity 登录 Google Cloud（provider `github/aniwaffle-desktop-character`，只认这个仓库的 tag；服务账号 `aniwaffle-desktop-character@brewly-390102` 只能写这个 bucket），用 `.github/scripts/publish-update-feed.mjs` 上传：带版本号的 ZIP、DMG、blockmap 只传一次、从不覆盖，`latest-mac.yml` 最后更新，而且只会往新版本走。不要手动改 bucket。
 
-测试安装版时可以用 `LUMI_UPDATE_FEED_URL` 换成本地的更新源。
+测试安装版时可以用 `DESKTOP_CHARACTER_UPDATE_FEED_URL` 换成本地的更新源。
 
 第三方许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 

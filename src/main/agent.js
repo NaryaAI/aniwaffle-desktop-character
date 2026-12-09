@@ -12,7 +12,7 @@ import { WaffleTTS } from './waffle-tts.js'
 // instance the framework uses inside.
 const { TextOutput } = await import(new URL('./voice/io.js', import.meta.resolve('@livekit/agents')).href)
 
-initializeLogger({ pretty: false, level: process.env.LUMI_LOG_LEVEL ?? 'warn' })
+initializeLogger({ pretty: false, level: process.env.DESKTOP_CHARACTER_LOG_LEVEL ?? 'warn' })
 
 export const LLM_PROVIDERS = {
   openai: { name: 'OpenAI', model: 'gpt-4.1-mini' },
@@ -218,7 +218,7 @@ class IpcAudioOutput extends voice.AudioOutput {
  * until the window has reported where she stopped (the framework saves the reply in that tick)
  * and add whatever is missing.
  */
-class Lumi extends voice.Agent {
+class Character extends voice.Agent {
   #audio
 
   constructor(options, audio) {
@@ -283,8 +283,8 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
   }
 
   const instructions = `${persona || DEFAULT_PERSONA}\n\n${waffleTagRules({ stereo: aniwaffle.model?.includes('stereo') })}`
-  const lumi = new Lumi({ instructions, chatCtx }, audio)
-  await session.start({ agent: lumi })
+  const character = new Character({ instructions, chatCtx }, audio)
+  await session.start({ agent: character })
   if (mode !== 'call') session.input.setAudioEnabled(false)
   waffle.prewarm()
 
@@ -292,7 +292,7 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
     session,
     mode,
     /** The conversation so far, to carry into the next session. */
-    history: () => lumi.chatCtx.copy({ excludeInstructions: true, excludeEmptyMessage: true, excludeHandoff: true, excludeConfigUpdate: true }),
+    history: () => character.chatCtx.copy({ excludeInstructions: true, excludeEmptyMessage: true, excludeHandoff: true, excludeConfigUpdate: true }),
     mic: (pcm) => input.push(pcm),
     played: (ev) => audio.played(ev),
     rendererReset: () => audio.reset(),

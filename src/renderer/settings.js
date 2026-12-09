@@ -1,4 +1,4 @@
-const api = window.lumi
+const api = window.api
 const $ = (id) => document.getElementById(id)
 const s = await api.invoke('settings:get')
 const keyName = (kind, provider) => (kind === 'aniwaffle' ? 'aniwaffle' : `${kind}:${provider}`)

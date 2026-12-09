@@ -1,6 +1,6 @@
 import { cutAt, spokenText } from '../shared/beats.js'
 
-const api = window.lumi
+const api = window.api
 const $ = (id) => document.getElementById(id)
 const stage = $('stage')
 let status = { missing: [], hasAsr: false, mode: 'ptt', ready: false }
@@ -303,8 +303,8 @@ const alpha = await (async () => {
   return { w, h, data: ctx.getImageData(0, 0, w, h).data }
 })()
 
-function overLumi(x, y) {
-  const r = $('lumi').getBoundingClientRect()
+function overCharacter(x, y) {
+  const r = $('character').getBoundingClientRect()
   const ix = Math.floor(((x - r.left) / r.width) * alpha.w)
   const iy = Math.floor(((y - r.top) / r.height) * alpha.h)
   if (ix < 0 || iy < 0 || ix >= alpha.w || iy >= alpha.h) return false
@@ -324,7 +324,7 @@ function refresh() {
 let passing = null
 addEventListener('mousemove', (e) => {
   const target = document.elementFromPoint(e.clientX, e.clientY)
-  const hit = Boolean(target?.closest('#bar, #bubble.shown, #notice.shown')) || overLumi(e.clientX, e.clientY)
+  const hit = Boolean(target?.closest('#bar, #bubble.shown, #notice.shown')) || overCharacter(e.clientX, e.clientY)
   if (passing !== !hit) api.send('pass', (passing = !hit))
   if (hovering !== hit) {
     hovering = hit
@@ -333,7 +333,7 @@ addEventListener('mousemove', (e) => {
 })
 
 stage.addEventListener('mousedown', (e) => {
-  if (e.button !== 0 || !overLumi(e.clientX, e.clientY) || e.target.closest('#bar, #bubble, #notice')) return
+  if (e.button !== 0 || !overCharacter(e.clientX, e.clientY) || e.target.closest('#bar, #bubble, #notice')) return
   const sx = e.screenX
   const sy = e.screenY
   let moved = false
