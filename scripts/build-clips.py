@@ -1,7 +1,8 @@
-"""Cut Larissa's ten motion clips into closed-mouth, transparent clips the window plays as Lumi's gestures.
+"""Cut Larissa's motion clips into closed-mouth, transparent clips the window plays as Lumi's gestures.
 
 Sources: animated-waffle branch larissa/aniwaffle-lumi-update-1209, docs/lumi-update/pipeline/clips/<id>-lip.mp4
 (Git LFS; MiniMax-H3, green screen, 3:4, framed like her still src/first.png), copied to assets/lumi-source/clips/.
+P05 is her redo from the 12-09 23:59 commit; Y01 is from her pipeline/parts-faces.json (bigger faces).
 Per frame, the same steps as her pipeline_d.py: track the face from the still (affine), paint the clip's own mouth
 out, lay neutral's closed mouth on, key the green. The result is cropped to the expression canvas (970x1280), so it
 sits exactly on the stills, and written as VP9 with alpha to assets/lumi/clips/<name>.webm.
@@ -21,13 +22,16 @@ CLIPS = {
     "hello": "P02",  # lights up and waves beside her face
     "nod": "P03",  # leans in and nods twice, arms down
     "point": "P04",  # index finger up, proud
-    "ask": "P05",  # leans in, head tilted: "right?"
+    "ask": "P05",  # tilts her head far and leans in: "right?", then a closed-eye smile
     "onemore": "P06",  # one finger up beside her face: "and another thing"
     "cheer": "P07",  # small fist pump in front of her chest, nods
     "size": "P08",  # hands show "this long", then "this short"
     "me": "P09",  # sways, then a palm on her chest: "me"
     "bye": "P10",  # big wave goodbye
+    "startle": "Y01",  # jolts, blank white eyes for half a second, then cups her ear
 }
+# Not used: Y04 (finger high, star eyes). Her mouth there is open so wide that painting it out leaves a pale smear of
+# teeth, the failure Larissa's README lists for this approach.
 # P10 waves to its last frame. Frame 54 matches frame 29 (about two frames' change), so she waves up to 54, then
 # goes back from 29 to the first frame: the hand comes down and she ends on the still. The others end on the still.
 ORDER = {"bye": list(range(55)) + list(range(29, -1, -1))}

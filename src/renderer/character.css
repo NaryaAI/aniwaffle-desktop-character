@@ -66,10 +66,10 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 
 #bar {
   position: absolute; left: 14px; right: 14px; bottom: 6px; height: 46px; z-index: 3;
-  display: flex; align-items: center; gap: 4px; padding: 0 6px;
+  display: flex; align-items: center; gap: 4px; padding: 0 6px 0 18px;
   background: rgb(255 255 255 / 0.93); border: 1px solid var(--line); border-radius: 999px;
   box-shadow: 0 6px 22px rgb(80 110 200 / 0.2);
-  opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s; pointer-events: none;
+  opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s, border-color .2s; pointer-events: none;
 }
 #stage.active #bar { opacity: 1; transform: none; pointer-events: auto; }
 #bar button {
@@ -85,9 +85,9 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 }
 #text::placeholder { color: #a6aecb; }
 
-#stage.talking #mic { background: var(--blue); color: white; animation: pulse 1.2s ease-in-out infinite; }
+#stage.talking #bar { border-color: var(--blue); animation: pulse 1.2s ease-in-out infinite; }
+#stage.talking #text::placeholder { color: var(--blue); }
 @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgb(111 140 255 / 0.25); } }
-#stage.call #mic { display: none; }
 #stage.call #call { background: var(--pink); color: white; }
 #stage.call #call svg { transform: rotate(135deg); }
 #stage.call.hearing #call { animation: pulse 1.2s ease-in-out infinite; }

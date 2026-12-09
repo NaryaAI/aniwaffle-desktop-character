@@ -73,9 +73,10 @@ export function waffleTagRules({ stereo = false } = {}) {
  */
 export const ACTING_RULES = [
   'On screen, your face and body act some of these tags. Use them whenever the feeling is there, so people see you react; most replies have at least one:',
-  '- <happy>: you hop and may pump a fist.',
-  '- <surprised>: your eyes go wide and you start back.',
-  '- [laughing]: your eyes close in a smile and you bounce.',
+  '- <happy>: you hop and may pump a fist. A happy line ending in ！ makes your eyes sparkle with stars.',
+  '- <surprised>: your eyes go wide and you start back. Inside <shouting> too, you jolt with blank white eyes in comic shock.',
+  '- [laughing]: your eyes squeeze shut, your cheeks flush and you bounce.',
+  '- [gasping]: you jolt, your eyes go blank white in comic shock, then you cup your ear.',
   '- <embarrassed>: a shy, eyes-closed smile, leaning a little.',
   '- <whispering>: you lean in. <shouting>: you grow bigger.',
   'You also wave when you greet (やっほー, こんにちは) or say goodbye (またね, バイバイ), and lean in with your head tilted when you ask something.',

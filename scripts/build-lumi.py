@@ -2,9 +2,8 @@
 larissa/aniwaffle-lumi-update-1209, docs/lumi-update/assets/expr, 970x1280, one canvas).
 
 base = neutral. Mouth boxes and the closed/half/wide choice follow her pipeline_d.py
-(closed = neutral, half = mouth-open, wide = smile-open). Blink and laughing = proud's closed eyes;
-<surprised> = surprised's wide eyes (her mouth still follows the voice).
-Only the expressions drawn so far (neutral, mouth shapes, proud, surprised).
+(closed = neutral, half = mouth-open, wide = smile-open). Blink = proud's closed eyes. The tag faces take only eyes, brows and blush (her mouth still follows the voice):
+proud, surprised, and the bigger laugh, sparkle, startled (library/expressions in her 12-09 23:59 commit).
 Run: python3 scripts/build-lumi.py  (needs Pillow and numpy)"""
 import json
 import numpy as np
@@ -34,17 +33,19 @@ def layer(name, mask, pad=8):
 
 
 def eyes(name):
-    """Where `name` differs from neutral above the mouth box: her eyes (and brows), feathered."""
+    """Where `name` differs from neutral above the mouth: her eyes, brows and blush, feathered. Her own mouth is left
+    out (laugh and sparkle open it up to y 389): the mouth always follows the voice."""
     diff = np.abs(load(name)[..., :3] - neutral[..., :3]).sum(2) > 24
-    diff[:290], diff[396:] = False, False
+    diff[:290], diff[402:] = False, False
+    diff[378:, 448:570] = False                              # her drawn mouths, widest (laugh, sparkle) plus a margin
     grown = Image.fromarray((diff * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(15))
-    return np.asarray(grown.filter(ImageFilter.GaussianBlur(3))) / 255
+    return np.asarray(grown.filter(ImageFilter.GaussianBlur(3))) / 255 * (1 - ellipse((440, 382, 576, 486), 4))
 
 
 mouth = ellipse((446, 398, 560, 470), 5)                    # Larissa's mouth box
 Image.fromarray(neutral.astype(np.uint8)).save(f"{OUT}/neutral.webp", lossless=True)
 boxes = {"size": [W, H], "mouth-open": layer("mouth-open", mouth), "smile-open": layer("smile-open", mouth),
-         "proud": layer("proud", eyes("proud")), "surprised": layer("surprised", eyes("surprised"))}
+         **{name: layer(name, eyes(name)) for name in ("proud", "surprised", "laugh", "sparkle", "startled")}}
 json.dump(boxes, open(f"{OUT}/layers.json", "w"))
 face = Image.open(f"{SRC}/neutral.png").convert("RGBA").crop((372, 236, 620, 484))   # menu bar icon
 for size, name in ((18, "tray.png"), (36, "tray@2x.png")):

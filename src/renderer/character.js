@@ -1,4 +1,4 @@
-import { actingAt, cutAt, secondsToSay, spokenText } from '../shared/beats.js'
+import { actingAt, cutAt, reachedIn, secondsToSay, spokenText } from '../shared/beats.js'
 import { gestureFor, pickGesture, sentences, WAVES } from '../shared/gestures.js'
 
 const api = window.api
@@ -9,11 +9,12 @@ const NO_ASR = 'To talk, choose a speech recognition service and add its key in 
 const newReply = () => ({ raw: '', from: null, cut: false, done: false, doneAt: 0, told: 0, ended: false, waved: new Set() })
 let reply = newReply() // the reply being spoken; told/ended: see tell(); waved: sentences she waved for
 
-// ---------- Lumi: one base image, pixel-aligned layers (two mouths, closed eyes, wide eyes) ----------
+// ---------- Lumi: one base image, pixel-aligned layers (two mouths, five faces: eyes, brows, blush) ----------
 
 const layers = await (await fetch('../../assets/lumi/layers.json')).json()
 const [W, H] = layers.size
-for (const name of ['mouth-open', 'smile-open', 'proud', 'surprised']) {
+const FACES = ['proud', 'surprised', 'laugh', 'sparkle', 'startled']
+for (const name of ['mouth-open', 'smile-open', ...FACES]) {
   const [x0, y0, x1] = layers[name]
   Object.assign($(name).style, { left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`, width: `${((x1 - x0) / W) * 100}%` })
 }
@@ -38,12 +39,12 @@ function setMouth(next) {
   showLayer('smile-open', next === 'wide')
 }
 
-// Eyes: her usual ones (base), closed (proud) or wide (surprised). A blink closes them whatever they are.
+// Eyes: her usual ones (base) or a tag face from FACES, which holds. A blink closes her usual eyes (proud's).
 let eyes = null
 let blinking = false
-function showEyes() { // on a gesture's face only the tag eyes: the clip blinks by itself
-  showLayer('proud', blinking || eyes === 'proud', eyes === 'proud')
-  showLayer('surprised', !blinking && eyes === 'surprised', eyes === 'surprised')
+function showEyes() { // on a gesture's face only the tag face: the clip blinks by itself
+  const shown = eyes ?? (blinking ? 'proud' : null)
+  for (const name of FACES) showLayer(name, name === shown, name === eyes)
 }
 
 function blink() {
@@ -59,13 +60,20 @@ function blink() {
   }, 2500 + Math.random() * 3500)
 })()
 
-// ---------- acting: the Waffle tags she is saying change her eyes and move her ----------
-// There are no drawings yet for other tags (sad, angry, afraid, disgusted, sighing, crying…): her voice plays them.
+// ---------- acting: the Waffle tags she is saying change her face and move her ----------
+// There are no drawings for other tags (sad, angry, afraid, disgusted, sighing, crying…): her voice plays them.
 
-const EYES = { surprised: 'surprised', embarrassed: 'proud' } // while inside the span; happy keeps her usual eyes
+/** Her face while inside `span`, or null: wide eyes (blank white when shouted too), shy closed eyes, star eyes for an
+ *  exclaimed <happy>. */
+function spanFace(span, now) {
+  if (span === 'surprised') return now.spans.includes('shouting') ? 'startled' : 'surprised'
+  if (span === 'embarrassed') return 'proud'
+  if (span === 'happy' && now.exclaims) return 'sparkle'
+  return null
+}
 const POSES = { embarrassed: 'shy', whispering: 'whisper', shouting: 'shout' } // held while inside the span
 const ENTER = { happy: 'hop', surprised: 'recoil' } // one move as the span starts
-const SOUNDS = { laughing: { eyes: 'proud', move: 'hop2', ms: 900 }, gasping: { eyes: 'surprised', move: 'recoil', ms: 600 } }
+const SOUNDS = { laughing: { eyes: 'laugh', move: 'hop2', ms: 900 }, gasping: { eyes: 'startled', move: 'recoil', ms: 700 } }
 const MOVES = {
   hop: [[{ translate: '0 0' }, { translate: '0 -12px', offset: 0.4 }, { translate: '0 0' }], 320],
   hop2: [[{ translate: '0 0' }, { translate: '0 -10px', offset: 0.2 }, { translate: '0 0', offset: 0.45 }, { translate: '0 -8px', offset: 0.65 }, { translate: '0 0' }], 800],
@@ -86,7 +94,8 @@ function move(name) {
   moving = character.animate(frames, { duration: ms, easing: 'ease-out' })
 }
 
-/** `now` is what actingAt gives at her voice, or null for her usual face (not speaking, paused, cut off). */
+/** `now` is what actingAt gives at her voice (+ exclaims: the sentence ends in ！), or null for her usual face
+ *  (not speaking, paused, cut off). */
 function act(now) {
   const next = now?.spans ?? []
   if (!now) {
@@ -102,7 +111,7 @@ function act(now) {
   if (now) soundsDone = now.sounds.length
   spans = next
   const inner = (map) => map[next.findLast((span) => map[span])]
-  const nextEyes = (performance.now() < sound.until && sound.eyes) || inner(EYES) || null
+  const nextEyes = (performance.now() < sound.until && sound.eyes) || next.map((span) => spanFace(span, now)).findLast(Boolean) || null
   if (nextEyes !== eyes) {
     eyes = nextEyes
     showEyes()
@@ -349,7 +358,9 @@ const wave = new Float32Array(analyser.fftSize)
     const said = cutAt(reply.raw, out.currentTime - reply.from)
     setSay(spokenText(said).trim())
     tell(spokenText(said))
-    act(out.state === 'running' ? actingAt(reply.raw, said) : null) // paused: her usual face until she goes on
+    const at = reachedIn(reply.raw, said).length // the word being said, not the last one finished
+    const exclaims = /[！!]/.test(sentences(reply.raw).find((x) => x.end > at)?.text ?? '')
+    act(out.state === 'running' ? { ...actingAt(reply.raw, said), exclaims } : null) // paused: her usual face until she goes on
     gesture()
   } else act(null)
   requestAnimationFrame(lipSync)
@@ -432,9 +443,7 @@ api.on('status', (next) => {
   statusSeen = true
   status = next
   stage.classList.toggle('call', status.mode === 'call')
-  $('mic').disabled = !status.hasAsr
   $('call').disabled = !status.hasAsr
-  $('mic').title = status.hasAsr ? 'Hold to talk (or hold Space; from any app, ⌥⇧Space to start and again to send)' : NO_ASR
   $('call').title = status.mode === 'call' ? 'Hang up' : 'Start a call: hands-free, interrupt her anytime'
   $('call').ariaLabel = status.mode === 'call' ? 'Hang up' : 'Start a call'
   const text = status.missing.length ? `Still needed: ${status.missing.join(', ')}` : status.error ? `Couldn’t start: ${status.error}` : ''
@@ -522,23 +531,30 @@ function pttUp() {
   }, 200)
 }
 
-const micButton = $('mic')
-micButton.addEventListener('pointerdown', (e) => { micButton.setPointerCapture(e.pointerId); pttDown() })
-micButton.addEventListener('pointerup', pttUp)
-micButton.addEventListener('pointercancel', pttUp)
+function noAsr() {
+  if (talking()) return // the bubble is her subtitles now
+  setSay(NO_ASR, { error: true })
+  showBubble(5000)
+}
+
+// Hold Space to talk while the text box is empty (or not focused); with words in it, Space types a space.
 addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !e.repeat && document.activeElement !== $('text')) { e.preventDefault(); pttDown() }
-  if (e.key === 'Escape') $('text').blur()
+  const box = $('text')
+  if (e.code === 'Space' && !e.isComposing && (held || document.activeElement !== box || !box.value.trim())) {
+    e.preventDefault()
+    if (e.repeat || status.mode === 'call') return
+    if (!status.hasAsr) return noAsr()
+    pttDown()
+  }
+  if (e.key === 'Escape') box.blur()
 })
 addEventListener('keyup', (e) => { if (e.code === 'Space') pttUp() })
 addEventListener('blur', () => { if (!latched) pttUp() })
 api.on('ptt:toggle', () => {
   if (held) return pttUp()
   if (status.mode === 'call') return
-  if (!status.hasAsr) {
-    setSay(NO_ASR, { error: true })
-    return showBubble(5000)
-  }
+  if (!status.hasAsr) return noAsr()
+  latched = true // before pttDown draws the hint
   pttDown()
   latched = held
   latchTimer = setTimeout(pttUp, 60000) // a forgotten press doesn't keep streaming to the user's ASR
@@ -592,6 +608,9 @@ function refresh() {
   if (active) stage.classList.add('active')
   else leaveTimer = setTimeout(() => stage.classList.remove('active'), 1200)
   stage.classList.toggle('talking', held)
+  $('text').placeholder = held ? (latched ? 'Listening… ⌥⇧Space to send' : 'Listening… let go to send')
+    : status.mode === 'call' ? 'In a call: just talk, or type'
+      : status.hasAsr ? 'Type, or hold Space to talk' : 'Type to Lumi…'
 }
 
 let passing = null

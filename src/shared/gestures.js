@@ -3,8 +3,9 @@
 // for the sentence she is saying when the last one ends.
 import { spokenText } from './beats.js'
 
-// A sentence ends at 。！？!?… or a line break, with the closing tags and quotes right after it.
-const END = /[。！？!?…\n]+(?:\s*(?:<\/[a-z][a-z:]*>|\[[a-z]+\]|[」』"'）)]))*/gu
+// A sentence ends at 。！？!?… or a line break, with the closing tags and quotes right after it. A [sound] right after
+// it starts the next sentence: it is heard just before that one's first word.
+const END = /[。！？!?…\n]+(?:\s*(?:<\/[a-z][a-z:]*>|[」』"'）)]))*/gu
 
 /** The reply cut into sentences, [{ start, end, text }] over the raw text (tags kept); the last may be unfinished. */
 export function sentences(raw) {
@@ -23,7 +24,8 @@ export function sentences(raw) {
 const RULES = [
   ['bye', /またね|また明日|バイバイ|じゃあね|おやすみ|さようなら|\bbye\b|see you|good ?night|再见|拜拜|晚安|回头见/i],
   ['hello', /やっほ|こんにちは|こんばんは|おはよう|はじめまして|おかえり|\b(?:hi|hello|hey)\b|你好|嗨|早上好|晚上好/i],
-  ['listen', /<surprised>|\[gasping\]/], // blinks in surprise, cups her ear
+  ['startle', /\[gasping\]|<shouting>[^]*<surprised>|<surprised>[^]*<shouting>/], // jolts, blank white eyes, cups her ear
+  ['listen', /<surprised>/], // blinks in surprise, cups her ear
   ['ask', /[？?][\s」』"'）)]*(?:<\/[a-z][a-z:]*>\s*)*$/], // leans in, head tilted
   ['me', /わたし|私|あたし|\bI(?:'m|'ll|'ve)?\b|我/], // palm on her chest
   ['cheer', /<happy>|[！!]/], // small fist pump

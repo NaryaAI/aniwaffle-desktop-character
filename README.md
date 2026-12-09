@@ -23,7 +23,7 @@ key 存在本机 App 数据目录的 `settings.json` 里（只有当前用户能
 用法：
 
 - 鼠标移到 Lumi 身上会出现输入栏；点她一下也能直接打字。拖动她可以换位置，透明的地方点得穿。
-- 按住麦克风按钮或空格说话，松开发送。在别的 App 里按 ⌥⇧空格（Option+Shift+空格）开始说，再按一下发送（Electron 的全局快捷键只知道按下、不知道松开；60 秒没再按会自动发送）。如果这个快捷键被别的 App 占了，菜单栏菜单里会写出来。
+- 输入框是空的时候按住空格说话，松开发送（框里有字时空格就是打空格；没有麦克风按钮）。在别的 App 里按 ⌥⇧空格（Option+Shift+空格）开始说，再按一下发送（Electron 的全局快捷键只知道按下、不知道松开；60 秒没再按会自动发送）。如果这个快捷键被别的 App 占了，菜单栏菜单里会写出来。
 - 电话按钮是通话模式：免提，她说话时你开口就能打断她。用 Soniox 时，要听出你说了字才算打断，咳嗽、键盘声、她自己从音箱传回来的声音都不会打断她；Soniox（`stt-rt-v6`）还会边播边收到她正在说的话，用来把她的回声和你的声音分开。OpenAI、Groq 和自定义服务要等你说完才出字，所以还是有声音就打断，开外放时建议戴耳机。
 - 菜单栏图标里可以显示或隐藏 Lumi、切换模式、打开设置。
 
@@ -40,17 +40,18 @@ DESKTOP_CHARACTER_LLM_PROVIDER=openai DESKTOP_CHARACTER_LLM_API_KEY=… npm star
 - `src/main/waffle-tts.js`：Aniwaffle 的流式 TTS 插件（`/v1/tts/stream`），按句子 flush，会预先连好下一条 WebSocket。
 - `src/shared/beats.js`：按 Waffle 的语速估算她念到了哪里（假名 1 拍、汉字 2 拍，约每秒 5.5 拍）。字幕按这个速度出字，打断时按这个位置截断；表情也按这个位置看她正说到哪个 Waffle 标签。
 - `src/renderer/character.*`：角色窗口。透明、置顶、点得穿；嘴型按音量在闭、半开、大开之间切换，会眨眼。她说到回复里的 Waffle 标签时会换表情、做小动作，嘴照常跟着声音：
-  - `<surprised>`、`[gasping]`：睁大眼，往后一缩。
-  - `[laughing]`：眯眼笑，弹两下（0.9 秒）。
-  - `<happy>`：弹一下。
+  - `<surprised>`：睁大眼，往后一缩；同时在 `<shouting>` 里：眼睛变成白色圆眼（搞笑式吓一跳）。
+  - `[gasping]`：白色圆眼，往后一缩（0.7 秒）。
+  - `[laughing]`：用力眯眼笑、脸红，弹两下（0.9 秒）。
+  - `<happy>`：弹一下；这句以「！」结尾时眼睛变成星星。
   - `<embarrassed>`：眯眼笑，身体歪一点。
   - `<whispering>`：往前凑一点；`<shouting>`：身体放大一点。
-  - 其他标签（难过、生气、害怕、叹气、哭等）现在只靠声音演：还没有这些表情的图，有了图再加。
+  - 其他标签（难过、生气、害怕、叹气、哭等）现在只靠声音演：Larissa 的素材库里没有这些表情的图。
   - 被打断、暂停或说完时马上回到平常的脸；系统开了「减少动态效果」时不做小动作。
 
-  她边说边做 Larissa 的 10 个动作（`src/shared/gestures.js` 按她正在说的那句挑，一个接一个，每个都从站姿开始、回到站姿）：
+  她边说边做 Larissa 的 11 个动作（`src/shared/gestures.js` 按她正在说的那句挑，一个接一个，每个都从站姿开始、回到站姿）：
   - 打招呼的句子（やっほー、こんにちは、hi 等）挥手，告别的句子（またね、バイバイ、bye 等）大幅挥手。挥手要对上那句话，所以前一个动作最多拖到那句开始后 1 秒；放不下就先站着。
-  - `<surprised>`、`[gasping]`：眨眼、侧头拢耳朵；问句：凑近歪头；说到「わたし / 我 / I」：手放胸口；`<happy>` 或感叹句：握拳。
+  - `[gasping]`，或 `<surprised>` 和 `<shouting>` 同在一句：一惊、白色圆眼半秒，再拢耳朵听；`<surprised>`：眨眼、侧头拢耳朵；问句：大幅歪头凑近，问完闭眼笑；说到「わたし / 我 / I」：手放胸口；`<happy>` 或感叹句：握拳。
   - 其他句子轮流用点头、竖食指、「还有一件事」、比划长短，同一个动作不连着做。
   - 动作里她的嘴照常跟着声音动，惊讶、闭眼笑这些标签的眼睛也照样出：窗口每一帧按片段里脸的位置（`clips.json`）把嘴和眼睛贴上去。下一个动作先在另一个播放器里准备好再切过去，中间不会闪回立绘。
 
@@ -69,9 +70,9 @@ ANIWAFFLE_API_KEY=… ANIWAFFLE_URL=https://dev.aniwaffle.com npm test
 
 ## Lumi 的图
 
-来源是 Larissa 在 animated-waffle 的分支 `larissa/aniwaffle-lumi-update-1209`，目录 `docs/lumi-update/`（Git LFS）。
+来源是 Larissa 在 animated-waffle 的分支 `larissa/aniwaffle-lumi-update-1209`，目录 `docs/lumi-update/`（Git LFS），素材都收在 `docs/lumi-update/library/`。
 
-`assets/lumi/` 是从 `docs/lumi-update/assets/expr/` 的 970×1280 表情图生成的：底图用 `neutral`，嘴用 `mouth-open`（半开）和 `smile-open`（大开），眨眼和笑用 `proud` 的闭眼，惊讶用 `surprised` 的睁大眼。要重新生成，把那个目录放到 `assets/lumi-source/larissa-lumi-update-1209/expr/`（不进仓库），然后：
+`assets/lumi/` 是从 `library/expressions/` 的 970×1280 表情图生成的：底图用 `neutral`，嘴用 `mouth-open`（半开）和 `smile-open`（大开）。其他表情只取眼睛、眉毛和脸红，嘴一直跟着声音：眨眼和害羞用 `proud` 的闭眼，惊讶用 `surprised`，还有三张夸张的 `laugh`、`sparkle`、`startled`。要重新生成，把这些图放到 `assets/lumi-source/larissa-lumi-update-1209/expr/`（不进仓库），然后：
 
 ```bash
 python3 scripts/build-lumi.py
@@ -79,7 +80,7 @@ python3 scripts/build-lumi.py
 
 同时会生成菜单栏图标和 `build/icon.png`（App 图标）。
 
-`assets/lumi/clips/` 是她的动作片段，从 `docs/lumi-update/pipeline/clips/` 的 P01–P10 全部 10 个生成（每个对应哪个动作见 `scripts/build-clips.py` 开头）：照 Larissa 的 `pipeline_d.py` 跟踪脸、抹掉片段里原来的嘴、贴上底图闭着的嘴、扣掉绿幕，裁到和立绘同一张画布，去掉结尾站着不动的部分，存成带透明的 VP9。`clips.json` 记着每一帧脸在片段里的位置和亮度，窗口靠它把嘴和眼睛贴到动着的脸上。要重新生成，把这几个 mp4 放到 `assets/lumi-source/clips/`（不进仓库，需要 `opencv-python-headless`），然后：
+`assets/lumi/clips/` 是她的动作片段，从 `docs/lumi-update/pipeline/clips/` 的 P01–P10 和 Y01 生成（每个对应哪个动作见 `scripts/build-clips.py` 开头；P05 用她 12-09 晚上重做的版本）。Y04（星星眼、竖手指）没用：她嘴张得太大，抹掉后留下一片发白的牙。做法：照 Larissa 的 `pipeline_d.py` 跟踪脸、抹掉片段里原来的嘴、贴上底图闭着的嘴、扣掉绿幕，裁到和立绘同一张画布，去掉结尾站着不动的部分，存成带透明的 VP9。`clips.json` 记着每一帧脸在片段里的位置和亮度，窗口靠它把嘴和眼睛贴到动着的脸上。要重新生成，把这几个 mp4 放到 `assets/lumi-source/clips/`（不进仓库，需要 `opencv-python-headless`），然后：
 
 ```bash
 python3 scripts/build-clips.py

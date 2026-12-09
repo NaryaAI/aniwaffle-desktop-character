@@ -45,13 +45,16 @@ export const spokenText = (text) => text.replace(TAGS, '').replace(/<[^>]*$|\[[a
 const TAG = /<(\/?)([a-z][a-z:]*)>|\[([a-z]+)\]/g
 const BETWEEN_WORDS = /^(?:[^\p{L}\p{N}<[]|<\/?[a-z][a-z:]*>|\[[a-z]+\])*/u
 
+/** `said` plus the punctuation and tags up to the next word: where her voice is (the word being said starts here). */
+export const reachedIn = (text, said) => said + text.slice(said.length).match(BETWEEN_WORDS)[0]
+
 /**
  * What she is acting once `said` (the start of `text` that cutAt gives) is spoken: the Waffle spans she is inside,
  * innermost last, and every [sound] so far. Tags between `said` and the next word count as reached: a span opens
  * as its first word starts, closes as its last word ends, and a sound is heard before the next word.
  */
 export function actingAt(text, said) {
-  const reached = said + text.slice(said.length).match(BETWEEN_WORDS)[0]
+  const reached = reachedIn(text, said)
   const spans = []
   const sounds = []
   for (const [, close, span, sound] of reached.matchAll(TAG)) {

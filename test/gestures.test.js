@@ -9,6 +9,7 @@ test('a reply is cut into sentences, closing tags staying with their sentence', 
   const [, second] = sentences(raw)
   assert.equal(raw.slice(second.start, second.end), second.text)
   assert.deepEqual(sentences('<happy></happy>'), [])
+  assert.deepEqual(sentences('いい天気だね。[gasping]えっ！').map((s) => s.text), ['いい天気だね。', '[gasping]えっ！'])
 })
 
 test('each sentence gets the gesture its words call for', () => {
@@ -16,6 +17,9 @@ test('each sentence gets the gesture its words call for', () => {
   assert.equal(gestureFor('やっほー、ルミだよ！'), 'hello')
   assert.equal(gestureFor('Hi there.'), 'hello')
   assert.equal(gestureFor('<surprised>えっ、ほんとに？</surprised>'), 'listen')
+  assert.equal(gestureFor('[gasping]えっ！'), 'startle')
+  assert.equal(gestureFor('<shouting><surprised>うそっ！</surprised></shouting>'), 'startle')
+  assert.equal(gestureFor('<surprised><shouting>うそっ！</shouting></surprised>'), 'startle')
   assert.equal(gestureFor('ねえ、聞きたいでしょ？'), 'ask')
   assert.equal(gestureFor('<happy>いいでしょ？</happy>'), 'ask')
   assert.equal(gestureFor('わたしが紹介するね。'), 'me')
