@@ -19,11 +19,11 @@ export const LLM_PROVIDERS = {
   anthropic: { name: 'Anthropic', model: 'claude-haiku-5-5' },
   gemini: { name: 'Google Gemini', model: 'gemini-3.5-flash', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/' },
   xai: { name: 'xAI', model: 'grok-4.3', baseURL: 'https://api.x.ai/v1' },
-  openrouter: { name: 'OpenRouter', model: '', baseURL: 'https://openrouter.ai/api/v1' },
+  openrouter: { name: 'OpenRouter', model: '', baseURL: 'https://openrouter.ai/api/v1', ownUrl: true },
   groq: { name: 'Groq', model: 'openai/gpt-oss-120b', baseURL: 'https://api.groq.com/openai/v1' },
   deepseek: { name: 'DeepSeek', model: 'deepseek-chat', baseURL: 'https://api.deepseek.com/v1' },
-  ollama: { name: 'Ollama（本机）', model: '', baseURL: 'http://127.0.0.1:11434/v1', noKey: true },
-  custom: { name: '其他 OpenAI 兼容接口', model: '', baseURL: '' },
+  ollama: { name: 'Ollama（本机）', model: '', baseURL: 'http://127.0.0.1:11434/v1', noKey: true, ownUrl: true },
+  custom: { name: '其他 OpenAI 兼容接口', model: '', baseURL: '', ownUrl: true },
 }
 
 export const ASR_PROVIDERS = {
@@ -71,7 +71,8 @@ function makeLLM({ provider, apiKey, model, baseURL }) {
   const preset = LLM_PROVIDERS[provider] ?? LLM_PROVIDERS.custom
   model ||= preset.model
   if (provider === 'anthropic') return new anthropic.LLM({ apiKey, model })
-  return new openai.LLM({ apiKey: apiKey || 'none', model, baseURL: baseURL || preset.baseURL })
+  // Only providers marked ownUrl take an address from settings; the others' keys go to their own servers only.
+  return new openai.LLM({ apiKey: apiKey || 'none', model, baseURL: (preset.ownUrl && baseURL) || preset.baseURL })
 }
 
 function makeSTT({ provider, apiKey, language, model, baseURL }) {
@@ -91,13 +92,20 @@ function makeSTT({ provider, apiKey, language, model, baseURL }) {
 class IpcAudioInput extends voice.AudioInput {
   #controller
   #resampler = new AudioResampler(48000, 24000, 1)
+  #on = true
 
   constructor() {
     super()
     this.multiStream.addInputStream(new ReadableStream({ start: (controller) => { this.#controller = controller } }))
   }
 
+  /** `session.input.setAudioEnabled()` lands here: frames are dropped while the mic is off. */
+  setAttached(on) {
+    this.#on = on
+  }
+
   push(pcm) {
+    if (!this.#on) return
     for (const frame of this.#resampler.push(new AudioFrame(pcm, 48000, 1, pcm.length))) this.#controller.enqueue(frame)
   }
 }
@@ -233,7 +241,7 @@ const describe = (ev) => {
  * Start a session. `mode` is 'ptt' (the user holds a key to talk; typing always works) or
  * 'call' (hands-free: the framework decides when the user is done and lets them cut in).
  */
-export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', chatCtx }, send) {
+export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', chatCtx }, send, onClose) {
   const input = new IpcAudioInput()
   const text = new IpcTextOutput(send)
   const audio = new IpcAudioOutput(send, text)
@@ -247,6 +255,8 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
       turnDetection: mode === 'call' ? 'vad' : 'manual',
       interruption: { mode: 'vad' }, // 'adaptive' needs LiveKit Cloud
     },
+    // By default a few failed replies close the session. Here each error is shown and she keeps listening.
+    connOptions: { maxUnrecoverableErrors: Infinity },
   })
   session.input.audio = input
   session.output.audio = audio
@@ -257,36 +267,61 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
   session.on(Ev.UserStateChanged, (ev) => { if (ev.newState === 'speaking') waffle.prewarm() })
   session.on(Ev.UserInputTranscribed, (ev) => send('user:text', { text: ev.transcript, final: ev.isFinal }))
   session.on(Ev.Error, (ev) => send('agent:error', describe(ev)))
+  let closing = false
+  session.on(Ev.Close, (ev) => { if (!closing) onClose?.(ev.error ? describe(ev) : ev.reason) })
+
+  // A closed session throws; show it instead of crashing the main process.
+  const guard = (action) => {
+    try {
+      action()
+    } catch (error) {
+      send('agent:error', error.message)
+    }
+  }
 
   const instructions = `${persona || DEFAULT_PERSONA}\n\n${waffleTagRules({ stereo: aniwaffle.model?.includes('stereo') })}`
-  await session.start({ agent: new Lumi({ instructions, chatCtx }, audio) })
+  const lumi = new Lumi({ instructions, chatCtx }, audio)
+  await session.start({ agent: lumi })
   if (mode !== 'call') session.input.setAudioEnabled(false)
   waffle.prewarm()
 
   return {
     session,
     mode,
+    /** The conversation so far, to carry into the next session. */
+    history: () => lumi.chatCtx.copy({ excludeInstructions: true, excludeEmptyMessage: true, excludeHandoff: true, excludeConfigUpdate: true }),
     mic: (pcm) => input.push(pcm),
     played: (ev) => audio.played(ev),
     rendererReset: () => audio.reset(),
     prewarm: () => waffle.prewarm(),
     /** Push-to-talk, following LiveKit's push_to_talk example. */
     ptt(down) {
-      if (down) {
-        waffle.prewarm()
-        session.interrupt({ force: true })
-        session.clearUserTurn()
-        session.input.setAudioEnabled(true)
-      } else {
-        if (mode !== 'call') session.input.setAudioEnabled(false)
-        session.commitUserTurn()
-      }
+      guard(() => {
+        if (down) {
+          waffle.prewarm()
+          session.interrupt()
+          session.clearUserTurn()
+          session.input.setAudioEnabled(true)
+        } else {
+          if (mode !== 'call') session.input.setAudioEnabled(false)
+          session.commitUserTurn()
+        }
+      })
     },
     say(text) {
-      session.interrupt()
-      session.generateReply({ userInput: text })
+      guard(() => {
+        session.interrupt()
+        session.generateReply({ userInput: text })
+      })
     },
     async close() {
+      closing = true
+      // Stop her first and let the window report where her voice stopped: closing right away keeps her whole reply.
+      try {
+        session.interrupt()
+      } catch {} // already closed
+      await Promise.race([audio.drained(), new Promise((resolve) => setTimeout(resolve, 1000))])
+      await new Promise((resolve) => setTimeout(resolve, 50))
       await session.close()
       await waffle.close()
     },

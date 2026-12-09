@@ -34,7 +34,13 @@ function loadSettings() {
 }
 
 const keyName = (kind, provider) => (kind === 'aniwaffle' ? 'aniwaffle' : `${kind}:${provider}`)
-const getKey = (name) => (stored.keys[name] ? safeStorage.decryptString(Buffer.from(stored.keys[name], 'base64')) : '')
+function getKey(name) {
+  try {
+    return stored.keys[name] ? safeStorage.decryptString(Buffer.from(stored.keys[name], 'base64')) : ''
+  } catch {
+    return '' // the keychain refused (e.g. saved by another build of the app): ask for the key again
+  }
+}
 function setKey(name, value) {
   if (value) stored.keys[name] = safeStorage.encryptString(value).toString('base64')
   else delete stored.keys[name]
@@ -85,19 +91,18 @@ function restartAgent() {
   queue = queue.then(async () => {
     const old = agent
     agent = undefined
-    const chatCtx = old?.session.history.copy()
     await old?.close().catch(() => {})
+    const chatCtx = old?.history() // after closing, so a reply cut off by the restart is in it
     const cfg = effectiveConfig()
     if (missing(cfg).length) return status()
     if (mode === 'call' && !cfg.asr.apiKey) mode = 'ptt'
     status({ starting: true })
-    try {
-      agent = await createAgent({ ...cfg, mode, chatCtx }, send)
-      status()
-    } catch (error) {
-      status({ error: error.message })
-    }
-  })
+    agent = await createAgent({ ...cfg, mode, chatCtx }, send, (reason) => {
+      send('agent:error', `对话断开了，正在重新连接（${reason}）`)
+      setTimeout(restartAgent, 2000)
+    })
+    status()
+  }).catch((error) => status({ error: error.message }))
   return queue
 }
 
@@ -136,6 +141,7 @@ ipcMain.handle('settings:get', () => {
 
 ipcMain.handle('settings:save', async (_e, next) => {
   if (!safeStorage.isEncryptionAvailable()) return { error: '系统钥匙串不可用，无法安全保存 key' }
+  if (next.aniwaffle?.baseUrl && !AW_SERVERS.includes(next.aniwaffle.baseUrl)) return { error: '不认识的 Aniwaffle 服务器' }
   stored.aniwaffle = { ...stored.aniwaffle, ...pick(next.aniwaffle, ['baseUrl', 'voiceId', 'model']) }
   stored.llm = { ...stored.llm, ...pick(next.llm, ['provider', 'model', 'baseURL']) }
   stored.asr = { ...stored.asr, ...pick(next.asr, ['provider', 'language']) }
@@ -153,6 +159,7 @@ ipcMain.handle('settings:save', async (_e, next) => {
 
 ipcMain.handle('voices:list', async (_e, { baseUrl, apiKey }) => {
   try {
+    if (!AW_SERVERS.includes(baseUrl)) throw new Error('不认识的 Aniwaffle 服务器')
     const running = effectiveConfig().aniwaffle
     const envKey = !apiKey && !getKey('aniwaffle') // development: the env key goes with ANIWAFFLE_URL
     return { voices: await listVoices({ baseUrl: envKey ? running.baseUrl : baseUrl, apiKey: apiKey || running.apiKey }) }
@@ -161,6 +168,7 @@ ipcMain.handle('voices:list', async (_e, { baseUrl, apiKey }) => {
   }
 })
 
+const AW_SERVERS = ['https://aniwaffle.com', 'https://jp.aniwaffle.com']
 const pick = (obj = {}, keys) => Object.fromEntries(keys.filter((k) => typeof obj[k] === 'string').map((k) => [k, obj[k]]))
 
 // ---------- windows and tray ----------

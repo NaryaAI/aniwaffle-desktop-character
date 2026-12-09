@@ -8,7 +8,21 @@ const RATE = 48000 // always pcm_48000 (best quality Waffle serves)
 const FRAME = RATE / 50 // 20 ms frames: short lookahead before the first audio
 const FLUSH = tts.SynthesizeStream.FLUSH_SENTINEL
 
-export const endsSentence = (text) => /[。！？!?…♪\n]\s*$/.test(text)
+/** A sentence end: a run of these marks, with the span closings right after it. */
+const SENTENCE_END = /[。！？!?…♪\n]+(?:\s*<\/[a-z][a-z:]*>)*/g
+/** Something to say, not only spaces and punctuation. */
+const speakable = (text) => /[^\s\p{P}]/u.test(text)
+
+/** Where `pending` can be cut after its last finished sentence with no span open (0: nowhere yet). */
+function sentenceCut(sent, pending) {
+  let cut = 0
+  for (const m of pending.matchAll(SENTENCE_END)) {
+    const at = m.index + m[0].length
+    if (/^\s*(<\/|<$|$)/.test(pending.slice(at))) continue // more marks or a closing tag may still come
+    if (openSpans(sent + pending.slice(0, at)) === 0) cut = at
+  }
+  return cut
+}
 
 /** Waffle spans still open at the end of `text`; a flush is only safe at 0. */
 export function openSpans(text) {
@@ -148,19 +162,33 @@ async function speak(ws, config, texts, signal, onFrame) {
       event: 'start',
       request: { voice_id: config.voiceId, model: config.model, output_format: 'pcm_48000', realtime: true },
     }))
+    // Waffle speaks only on flush or stop, so text goes out a finished sentence at a time, each with a flush.
+    // (Chunks don't end at sentence ends: LiveKit's markdown filter holds each 。！？ back for the next one.)
     let sent = ''
+    let pending = ''
+    let unflushed = ''
+    const sendUpTo = (cut) => {
+      const text = pending.slice(0, cut)
+      pending = pending.slice(cut)
+      if (text) ws.send(JSON.stringify({ event: 'text', text }))
+      sent += text
+      unflushed += text
+      if (speakable(unflushed) && openSpans(sent) === 0) {
+        ws.send('{"event":"flush"}')
+        unflushed = ''
+      }
+    }
     for await (const text of texts) {
       if (signal.aborted) return
-      if (text === FLUSH) {
-        if (sent && openSpans(sent) === 0) ws.send('{"event":"flush"}')
-        continue
+      if (text === FLUSH) sendUpTo(pending.length)
+      else if (text) {
+        pending += text
+        sendUpTo(sentenceCut(sent, pending))
       }
-      if (!text) continue
-      sent += text
-      ws.send(JSON.stringify({ event: 'text', text }))
-      if (endsSentence(sent) && openSpans(sent) === 0) ws.send('{"event":"flush"}')
     }
-    if (!sent.trim() || signal.aborted) return
+    if (signal.aborted) return
+    sendUpTo(pending.length)
+    if (!sent.trim()) return
     ws.send('{"event":"stop"}')
     await finished
   } catch (error) {

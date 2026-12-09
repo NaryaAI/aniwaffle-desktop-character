@@ -34,7 +34,7 @@ function syncLlm() {
   $('llm-key-row').hidden = Boolean(preset.noKey)
   keyField($('llm-key'), keyName('llm', provider))
   $('llm-model').placeholder = preset.model ? `默认 ${preset.model}` : '必填，填这个服务里的模型名'
-  $('llm-base-row').hidden = !['custom', 'ollama', 'openrouter'].includes(provider)
+  $('llm-base-row').hidden = !preset.ownUrl
   $('llm-base').placeholder = preset.baseURL || 'https://…/v1'
 }
 

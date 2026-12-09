@@ -103,6 +103,7 @@ api.on('audio:clear', () => {
   segs.clear()
   cursor = 0
   if (out.state === 'suspended') out.resume()
+  if (agentState === 'listening') showBubble(9000)
 })
 api.on('audio:pause', () => out.suspend())
 api.on('audio:resume', () => out.resume())
@@ -113,7 +114,7 @@ const wave = new Float32Array(analyser.fftSize)
   let sum = 0
   for (const v of wave) sum += v * v
   const rms = Math.sqrt(sum / wave.length)
-  setMouth(rms > WIDE ? 'wide' : rms > HALF ? 'half' : 'closed')
+  setMouth(out.state !== 'running' ? 'closed' : rms > WIDE ? 'wide' : rms > HALF ? 'half' : 'closed') // paused: the analyser keeps its last frame
   if (reply.from !== null && !reply.cut && !reply.done && out.currentTime >= reply.from) {
     setSay(spokenText(cutAt(reply.raw, out.currentTime - reply.from)).trim())
   }
@@ -141,7 +142,9 @@ api.on('agent:text', (delta) => {
   reply.raw += delta
   showBubble()
 })
+let agentState
 api.on('agent:state', (state) => {
+  agentState = state
   stage.classList.toggle('hearing', state === 'listening')
   if (state === 'thinking') {
     reply = { raw: '', from: null, cut: false, done: false }
@@ -151,7 +154,8 @@ api.on('agent:state', (state) => {
     return
   }
   bubble.classList.remove('thinking')
-  if (state === 'listening' && reply.raw) {
+  // Done talking. Not while her voice is paused because the user may be cutting in: that ends in audio:clear or resume.
+  if (state === 'listening' && reply.raw && !segs.size) {
     if (!reply.cut) setSay(spokenText(reply.raw).trim()) // all of it, also when there was no voice
     reply.done = true
     showBubble(9000)
@@ -179,8 +183,8 @@ api.on('status', (next) => {
   const text = status.missing.length ? `还差：${status.missing.join('、')}` : status.error ? `启动失败：${status.error}` : ''
   $('notice-text').textContent = text
   notice.classList.toggle('shown', Boolean(text))
-  if (status.mode === 'call') openMic().then(() => { sending = true }, micFailed)
-  else if (!held) closeMic()
+  if (status.mode === 'call' && !mic) openMic().then(() => { sending = status.mode === 'call' }, micFailed)
+  else if (status.mode !== 'call' && !held) closeMic()
   refresh()
 })
 $('notice-open').addEventListener('click', () => api.send('open-settings'))
@@ -188,14 +192,21 @@ $('gear').addEventListener('click', () => api.send('open-settings'))
 
 // ---------- microphone ----------
 
-let mic
+let mic // a promise, so overlapping opens share one microphone
 let sending = false
 let held = false
 let idleClose
 
-async function openMic() {
+function openMic() {
   clearTimeout(idleClose)
-  if (mic) return
+  if (!mic) {
+    const opening = (mic = startMic())
+    opening.catch(() => { if (mic === opening) mic = undefined }) // a later open may have replaced it
+  }
+  return mic
+}
+
+async function startMic() {
   if (!(await api.invoke('mic-access'))) throw new Error('没有麦克风权限：系统设置 › 隐私与安全性 › 麦克风，打开 Lumi')
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
@@ -205,14 +216,15 @@ async function openMic() {
   const node = new AudioWorkletNode(ctx, 'mic-frames', { numberOfOutputs: 0 })
   node.port.onmessage = (e) => { if (sending) api.send('mic', e.data) }
   ctx.createMediaStreamSource(stream).connect(node)
-  mic = { stream, ctx }
+  return { stream, ctx }
 }
 
 function closeMic() {
   sending = false
-  if (!mic) return
-  mic.stream.getTracks().forEach((t) => t.stop())
-  mic.ctx.close()
+  mic?.then(({ stream, ctx }) => {
+    stream.getTracks().forEach((t) => t.stop())
+    ctx.close()
+  }, () => {})
   mic = undefined
 }
 

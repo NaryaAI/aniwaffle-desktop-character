@@ -36,3 +36,28 @@ for (const warm of [false, true]) test(`streams 48 kHz audio for LLM-style delta
   assert.ok(samples / 48000 > 1, 'at least a second of speech')
   assert.equal(finals, 1)
 })
+
+test('flushes each sentence as the filtered LLM text arrives', async () => {
+  const { WebSocketServer } = await import('ws')
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  await new Promise((resolve) => server.once('listening', resolve))
+  const events = []
+  server.on('connection', (ws) => ws.on('message', (data) => {
+    const event = JSON.parse(data)
+    events.push(event.event === 'text' ? event.text : event.event)
+    if (event.event === 'stop') ws.send('{"event":"finish"}')
+  }))
+  // What the session hands the TTS: LLM deltas after LiveKit's default text transforms.
+  const { applyTextTransforms } = await import(new URL('./voice/transcription/text_transforms.js', import.meta.resolve('@livekit/agents')).href)
+  const reply = '<happy>やっほー！</happy>今日はね、すっごくいい天気なんだよ。えっ！？ほんと？'
+  const deltas = new ReadableStream({ start(c) { for (let i = 0; i < reply.length; i += 4) c.enqueue(reply.slice(i, i + 4)); c.close() } })
+  const waffle = new WaffleTTS({ apiKey: 'x', baseUrl: `http://127.0.0.1:${server.address().port}`, voiceId: 'v' })
+  const stream = waffle.stream()
+  for await (const text of applyTextTransforms(deltas, ['filter_markdown', 'filter_emoji'])) stream.pushText(text)
+  stream.endInput()
+  for await (const ev of stream) if (typeof ev === 'symbol') break
+  await waffle.close()
+  server.close()
+  const said = events.slice(1).join('').split('flush')
+  assert.deepEqual(said, ['<happy>やっほー！</happy>', '今日はね、すっごくいい天気なんだよ。', 'えっ！？', 'ほんと？', 'stop'])
+})
