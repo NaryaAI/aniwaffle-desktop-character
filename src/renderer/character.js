@@ -120,6 +120,8 @@ const voiced = () => segs.size > 0
 async function playClip(name) {
   if (still.matches || voiced()) return
   const token = ++clipToken
+  character.classList.remove('clip') // the stills cover while the next clip loads
+  video.classList.remove('shown')
   try {
     video.src = await clipUrl(name)
     if (token !== clipToken || voiced()) return
@@ -128,6 +130,7 @@ async function playClip(name) {
     return
   }
   if (token !== clipToken) return
+  if (voiced()) return stopClip() // her voice came in while it started
   video.classList.add('shown')
   setTimeout(() => { if (token === clipToken) character.classList.add('clip') }, 150) // once it covers the stills
   video.onended = () => { if (token === clipToken) stopClip() }
@@ -143,7 +146,7 @@ function stopClip() {
 
 /** The user started talking: she listens (at most every 8 s). */
 function listen() {
-  if (performance.now() - listenedAt < 8000) return
+  if (voiced() || performance.now() - listenedAt < 8000) return // while she talks, that's mostly her own echo
   listenedAt = performance.now()
   playClip(Math.random() < 0.5 ? 'listen' : 'nod')
 }
@@ -207,8 +210,8 @@ api.on('audio:clear', () => {
     }
     api.send('played', { seg, ms: Math.max(0, Math.min(now, s.end) - s.start) * 1000, interrupted: true })
     s.reply.cut = true // the subtitle stays at the words she got to
+    toldAll(s.reply) // the reply that was playing: the next one may already be thinking
   }
-  toldAll()
   segs.clear()
   cursor = 0
   if (out.state === 'suspended') out.resume()
@@ -240,9 +243,9 @@ function tell(words) {
   reply.told = words.length
 }
 /** Her reply is over (done, or cut off where she got to). */
-function toldAll() {
-  if (reply.told > 0 && !reply.ended) api.send('spoken', { end: true })
-  reply.ended = true
+function toldAll(r = reply) {
+  if (r.told > 0 && !r.ended) api.send('spoken', { end: true })
+  r.ended = true
 }
 
 // ---------- subtitles: her reply appears at her speaking pace, from when her voice starts ----------

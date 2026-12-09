@@ -262,9 +262,9 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
   const audio = new IpcAudioOutput(send, text)
   const waffle = new WaffleTTS(aniwaffle)
   const stt = asr?.apiKey ? makeSTT(asr) : undefined
-  // A streaming recogniser hears words while the user is still talking, so only words cut her off, not a cough,
-  // a keyboard or a bit of her own voice. Groq and custom servers transcribe after the user stops: no word gate there.
-  const streaming = asr?.provider === 'soniox' || (asr?.provider === 'openai' && !asr.baseURL)
+  // Soniox hears words while the user is still talking, so only words cut her off, not a cough, a keyboard or
+  // her own voice. OpenAI (realtime), Groq and custom servers only transcribe after the user stops: no word gate there.
+  const streaming = asr?.provider === 'soniox'
   const session = new voice.AgentSession({
     llm: makeLLM(llm),
     tts: waffle,
