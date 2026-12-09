@@ -13,6 +13,9 @@ import numpy as np
 SRC = "assets/lumi-source"
 OUT = "assets/lumi/clips"
 CLIPS = {"listen": "P01", "nod": "P03", "hello": "P02", "bye": "P10"}  # when the window plays it → Larissa's clip
+# P10 waves to its last frame. Frame 54 matches frame 29 (about two frames' change), so she waves up to 54, then
+# goes back from 29 to the first frame: the hand comes down and she ends on the still. The others end on the still.
+ORDER = {"bye": list(range(55)) + list(range(29, -1, -1))}
 AW, AH = 970, 1280
 OUT_W, OUT_H = 600, 792  # 2x the 300 px she is drawn at
 FACE, HEADBOX = (392, 292, 600, 470), (300, 120, 690, 500)
@@ -139,7 +142,8 @@ def build(name, cid):
                            "-i", "-", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "32", "-row-mt", "1", "-an", dst],
                           stdin=subprocess.PIPE)
     kept = 0
-    for fr, A in zip(frames, As):
+    order = ORDER.get(name, range(len(frames)))
+    for fr, A in ((frames[k], As[k]) for k in order):
         f = fr.astype(np.float32)
         wm = cv2.warpAffine(MASK, A, (W, H), flags=cv2.INTER_LINEAR)
         red = float((((f[:, :, 2] - f[:, :, 1]) > 55) * wm).sum() / max(wm.sum(), 1))
@@ -160,7 +164,7 @@ def build(name, cid):
     ff.stdin.close()
     ff.wait()
     first_shift = float(np.abs(As[0] @ np.array([503, 428, 1.0]) - S0 @ np.array([503, 428, 1.0])).max() / (W / 972.0))
-    return dict(clip=cid, frames=len(frames), fps=round(fps, 2), seconds=round(len(frames) / fps, 2), lost=lost,
+    return dict(clip=cid, frames=len(order), fps=round(fps, 2), seconds=round(len(order) / fps, 2), lost=lost,
                 start_shift_px=round(first_shift, 1), mouth_already_closed=kept)
 
 
