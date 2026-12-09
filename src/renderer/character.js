@@ -272,6 +272,7 @@ const analyser = out.createAnalyser()
 analyser.fftSize = 1024
 analyser.connect(out.destination)
 const segs = new Map()
+const START = 0.25 // s
 let cursor = 0
 
 api.on('audio:frame', ({ seg, channels, pcm }) => {
@@ -284,7 +285,9 @@ api.on('audio:frame', ({ seg, channels, pcm }) => {
   const source = out.createBufferSource()
   source.buffer = buffer
   source.connect(analyser)
-  cursor = Math.max(cursor, out.currentTime + 0.05)
+  // Waffle's first half second comes slower than real time: hold her voice back a moment when it starts (or ran dry),
+  // so it doesn't stutter; after that it arrives well ahead.
+  if (cursor < out.currentTime + 0.05) cursor = out.currentTime + START
   let s = segs.get(seg)
   if (!s) {
     segs.set(seg, (s = { start: cursor, end: cursor, sources: new Set(), flushed: false, reply }))

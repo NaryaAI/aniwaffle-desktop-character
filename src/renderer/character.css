@@ -37,11 +37,13 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 @keyframes breathe { 50% { transform: translateY(-3px) scaleY(1.004); } }
 
 #bubble, #notice {
-  position: absolute; left: 14px; right: 14px; top: 10px;
+  position: absolute; left: 14px; right: 14px;
   background: rgb(255 255 255 / 0.95); border: 1px solid var(--line); border-radius: 18px;
   box-shadow: 0 8px 28px rgb(80 110 200 / 0.18); padding: 10px 14px;
   opacity: 0; transform: translateY(4px); transition: opacity .25s, transform .25s; pointer-events: none;
 }
+/* Just above her head, the tail at her face: she is 300 × 396 px at the bottom, her hair 10 px below the image's top. */
+#bubble { bottom: 404px; }
 #bubble.shown, #notice.shown { opacity: 1; transform: none; pointer-events: auto; }
 #bubble::after {
   content: ""; position: absolute; left: 150px; bottom: -8px; width: 14px; height: 14px; background: inherit;
@@ -56,7 +58,7 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #heard:empty { display: none; }
 #bubble.error #say { color: #c2416b; }
 
-#notice { top: auto; bottom: 74px; z-index: 2; }
+#notice { bottom: 74px; z-index: 2; }
 #notice p { margin: 0 0 8px; line-height: 1.5; }
 #notice button { border: 0; border-radius: 999px; background: var(--blue); color: white; padding: 6px 14px; font: inherit; cursor: pointer; }
 
