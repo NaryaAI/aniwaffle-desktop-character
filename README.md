@@ -2,6 +2,8 @@
 
 Aniwaffle 的看板娘 Lumi 住在桌面右下角，可以打字或说话和她聊天。她的声音用 Aniwaffle（Waffle TTS），LLM 和语音识别由用户自己选、自己填 key。整个 app 跑在用户电脑上，只连 Aniwaffle 和用户填了 key 的服务。
 
+<img src="docs/lumi-speaking.png" width="240" alt="Lumi 在桌面上说话，上方是字幕"> <img src="docs/settings.png" width="320" alt="设置页">
+
 ## 运行
 
 ```bash
