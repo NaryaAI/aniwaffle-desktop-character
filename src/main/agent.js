@@ -27,7 +27,7 @@ export const LLM_PROVIDERS = {
 }
 
 export const ASR_PROVIDERS = {
-  soniox: { name: 'Soniox（实时）', model: 'stt-rt-v5' },
+  soniox: { name: 'Soniox（实时）', model: 'stt-rt-v6' }, // v5 is removed on 2026-12-15
   openai: { name: 'OpenAI', model: 'gpt-4o-mini-transcribe' },
   groq: { name: 'Groq', model: 'whisper-large-v3-turbo' },
 }
@@ -75,9 +75,21 @@ function makeLLM({ provider, apiKey, model, baseURL }) {
   return new openai.LLM({ apiKey: apiKey || 'none', model, baseURL: (preset.ownUrl && baseURL) || preset.baseURL })
 }
 
+/**
+ * Soniox, told what Lumi says as her voice plays (agent text input, stt-rt-v6), so her own voice coming back
+ * through the speakers is not taken for the user's while the user talking over her still is.
+ */
+class SonioxHearingHerself extends soniox.STT {
+  stream(options) {
+    this.current = super.stream(options)
+    return this.current
+  }
+}
+
 function makeSTT({ provider, apiKey, language, model, baseURL }) {
   if (provider === 'soniox') {
-    return new soniox.STT({ apiKey, model: ASR_PROVIDERS.soniox.model, languageHints: language ? [language] : ['ja', 'zh', 'en'] })
+    const languageHints = language ? [language] : ['ja', 'zh', 'en']
+    return new SonioxHearingHerself({ apiKey, model: ASR_PROVIDERS.soniox.model, languageHints, enableAgentTextInput: true, ...(baseURL ? { baseUrl: baseURL } : {}) })
   }
   const opts = {
     apiKey,
@@ -249,14 +261,18 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
   const text = new IpcTextOutput(send)
   const audio = new IpcAudioOutput(send, text)
   const waffle = new WaffleTTS(aniwaffle)
+  const stt = asr?.apiKey ? makeSTT(asr) : undefined
+  // A streaming recogniser hears words while the user is still talking, so only words cut her off, not a cough,
+  // a keyboard or a bit of her own voice. Groq and custom servers transcribe after the user stops: no word gate there.
+  const streaming = asr?.provider === 'soniox' || (asr?.provider === 'openai' && !asr.baseURL)
   const session = new voice.AgentSession({
     llm: makeLLM(llm),
     tts: waffle,
-    ...(asr?.apiKey ? { stt: makeSTT(asr) } : { vad: null }),
+    ...(stt ? { stt } : { vad: null }),
     turnHandling: {
       // LiveKit's end-of-turn model needs its worker's inference process; here the user's turn ends on silence (VAD).
       turnDetection: mode === 'call' ? 'vad' : 'manual',
-      interruption: { mode: 'vad' }, // 'adaptive' needs LiveKit Cloud
+      interruption: { mode: 'vad', minWords: streaming ? 1 : 0 }, // 'adaptive' needs LiveKit Cloud
     },
     // By default a few failed replies close the session. Here each error is shown and she keeps listening.
     connOptions: { maxUnrecoverableErrors: Infinity },
@@ -300,6 +316,13 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
     played: (ev) => audio.played(ev),
     rendererReset: () => audio.reset(),
     prewarm: () => waffle.prewarm(),
+    /** Her words as her voice plays them (`end` once the reply is done or cut off), for Soniox's agent text. */
+    spoken({ text = '', end = false }) {
+      if (!stt?.current) return
+      try {
+        stt.current.pushAgentText(text, end ? { endOfSegment: true } : {})
+      } catch {} // not connected yet: dropped, as the plugin does
+    },
     /** Push-to-talk, following LiveKit's push_to_talk example. */
     ptt(down) {
       guard(() => {

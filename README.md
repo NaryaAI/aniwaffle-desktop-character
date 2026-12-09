@@ -24,7 +24,7 @@ key 用系统钥匙串加密后存在本机（Electron `safeStorage`），界面
 
 - 鼠标移到 Lumi 身上会出现输入栏；点她一下也能直接打字。拖动她可以换位置，透明的地方点得穿。
 - 按住麦克风按钮或空格说话，松开发送。
-- 电话按钮是通话模式：免提，她说话时你开口就能打断她。
+- 电话按钮是通话模式：免提，她说话时你开口就能打断她。用 Soniox 或 OpenAI 时，要听出你说了字才算打断，咳嗽、键盘声、她自己从音箱传回来的声音都不会打断她；Soniox（`stt-rt-v6`）还会边播边收到她正在说的话，用来把她的回声和你的声音分开。Groq 和自定义服务要等你说完才出字，所以还是有声音就打断。
 - 菜单栏图标里可以显示或隐藏 Lumi、切换模式、打开设置。
 
 开发时可以不进设置页，用环境变量：
@@ -57,7 +57,7 @@ DESKTOP_CHARACTER_LLM_PROVIDER=openai DESKTOP_CHARACTER_LLM_API_KEY=… npm star
 ANIWAFFLE_API_KEY=… ANIWAFFLE_URL=https://dev.aniwaffle.com npm test
 ```
 
-用真的 Waffle（dev key）和本机模拟的 LLM、语音识别，测打字回复、打字打断、按住说话、通话时插话打断。没有 key 时只跑不联网的部分。
+用真的 Waffle（dev key）和本机模拟的 LLM、语音识别（包括一个假的 Soniox），测打字回复、打字打断、按住说话、通话时插话打断，以及通话时没有字的声音（她的回声）不会打断她。没有 key 时只跑不联网的部分。
 
 ## Lumi 的图
 
@@ -105,4 +105,3 @@ npm run dist:mac -- -c.mac.notarize=false
 
 - Windows 版。
 - 和 [Catchlight](https://github.com/hyperlogue/catchlight) 配合（第二阶段）。
-- 用 Soniox 的 agent 文本输入，进一步减少她听到自己声音的情况。

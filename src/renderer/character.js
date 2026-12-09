@@ -4,7 +4,7 @@ const api = window.api
 const $ = (id) => document.getElementById(id)
 const stage = $('stage')
 let status = { missing: [], hasAsr: false, mode: 'ptt', ready: false }
-let reply = { raw: '', from: null, cut: false, done: false } // the reply being spoken
+let reply = { raw: '', from: null, cut: false, done: false, told: 0, ended: false } // the reply being spoken; told/ended: see tell()
 
 // ---------- Lumi: one base image, pixel-aligned layers (two mouths, closed eyes, wide eyes) ----------
 
@@ -208,6 +208,7 @@ api.on('audio:clear', () => {
     api.send('played', { seg, ms: Math.max(0, Math.min(now, s.end) - s.start) * 1000, interrupted: true })
     s.reply.cut = true // the subtitle stays at the words she got to
   }
+  toldAll()
   segs.clear()
   cursor = 0
   if (out.state === 'suspended') out.resume()
@@ -226,10 +227,23 @@ const wave = new Float32Array(analyser.fftSize)
   if (reply.from !== null && !reply.cut && !reply.done && out.currentTime >= reply.from) {
     const said = cutAt(reply.raw, out.currentTime - reply.from)
     setSay(spokenText(said).trim())
+    tell(spokenText(said))
     act(out.state === 'running' ? actingAt(reply.raw, said) : null) // paused: her usual face until she goes on
   } else act(null)
   requestAnimationFrame(lipSync)
 })()
+
+/** The main process hands her words to Soniox as her voice plays them, so it can tell her echo from the user. */
+function tell(words) {
+  if (reply.ended || words.length <= reply.told) return
+  api.send('spoken', { text: words.slice(reply.told) })
+  reply.told = words.length
+}
+/** Her reply is over (done, or cut off where she got to). */
+function toldAll() {
+  if (reply.told > 0 && !reply.ended) api.send('spoken', { end: true })
+  reply.ended = true
+}
 
 // ---------- subtitles: her reply appears at her speaking pace, from when her voice starts ----------
 
@@ -257,7 +271,8 @@ api.on('agent:state', (state) => {
   agentState = state
   stage.classList.toggle('hearing', state === 'listening')
   if (state === 'thinking') {
-    reply = { raw: '', from: null, cut: false, done: false }
+    toldAll()
+    reply = { raw: '', from: null, cut: false, done: false, told: 0, ended: false }
     soundsDone = 0
     setSay('')
     bubble.classList.add('thinking')
@@ -268,6 +283,8 @@ api.on('agent:state', (state) => {
   // Done talking. Not while her voice is paused because the user may be cutting in: that ends in audio:clear or resume.
   if (state === 'listening' && reply.raw && !segs.size) {
     if (!reply.cut) setSay(spokenText(reply.raw).trim()) // all of it, also when there was no voice
+    if (!reply.cut && reply.from !== null) tell(spokenText(reply.raw))
+    toldAll()
     reply.done = true
     showBubble(9000)
   }

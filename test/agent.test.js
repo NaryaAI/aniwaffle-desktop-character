@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { after, before, test } from 'node:test'
+import { WebSocketServer } from 'ws'
 import { createAgent } from '../src/main/agent.js'
 import { WaffleTTS } from '../src/main/waffle-tts.js'
 
@@ -177,6 +178,55 @@ test('push-to-talk: speech in, transcript out, Lumi replies', { skip }, async ()
   } finally {
     mic.stop()
     await agent.close()
+  }
+})
+
+test('call mode with Soniox: her own voice does not cut her off, the user\'s words do', { skip }, async () => {
+  // A stand-in for Soniox: it records what the app sends and only hears words when told to.
+  const soniox = { config: null, agentText: [], words: false }
+  const wss = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  await new Promise((resolve) => wss.once('listening', resolve))
+  wss.on('connection', (ws) => ws.on('message', (data, binary) => {
+    if (!binary) {
+      const msg = JSON.parse(data.toString())
+      if (msg.model) soniox.config = msg
+      if (msg.type === 'agent_text') soniox.agentText.push(msg)
+    } else if (soniox.words) {
+      ws.send(JSON.stringify({ tokens: [{ text: 'ちょっと待って', is_final: false, start_ms: 0, end_ms: 600 }] }))
+    }
+  }))
+  const w = fakeWindow()
+  const agent = w.agent = await createAgent({ ...config('call'), asr: { provider: 'soniox', apiKey: 'test', baseURL: `ws://127.0.0.1:${wss.address().port}` } }, w.send)
+  const mic = microphone(agent)
+  try {
+    agent.say('ねえ')
+    await until(() => w.first('audio:frame'), 15000, 'first audio')
+    await until(() => soniox.config, 5000, 'Soniox config')
+    assert.equal(soniox.config.model, 'stt-rt-v6')
+    assert.equal(soniox.config.enable_agent_text_input, true)
+    agent.spoken({ text: 'やっほー！' })
+    agent.spoken({ text: '今日はね、' })
+    await until(() => soniox.agentText.length === 2, 3000, 'her words at Soniox')
+    assert.deepEqual(soniox.agentText.map((m) => m.text), ['やっほー！', '今日はね、'])
+
+    await sleep(3500) // past the echo-cancel warm-up
+    const echo = performance.now()
+    mic.speak(speech) // sound with no words in it (her echo): she keeps talking
+    await until(() => !mic.busy, 10000, 'echo played')
+    await sleep(800)
+    assert.equal(w.events.find((e) => ['audio:pause', 'audio:clear'].includes(e.channel) && e.t >= echo), undefined)
+
+    soniox.words = true
+    const cut = performance.now()
+    mic.speak(speech) // the user's words
+    const stop = await until(() => w.events.find((e) => ['audio:pause', 'audio:clear'].includes(e.channel) && e.t >= cut), 5000, 'pause or clear')
+    console.log(`Soniox barge-in: ${stop.channel} ${Math.round(stop.t - cut)} ms after the user started talking`)
+    agent.spoken({ end: true })
+    await until(() => soniox.agentText.at(-1).end_of_segment === true, 3000, 'end of her segment')
+  } finally {
+    mic.stop()
+    await agent.close()
+    wss.close()
   }
 })
 
