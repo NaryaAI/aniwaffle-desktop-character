@@ -17,6 +17,8 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
   position: absolute; left: 20px; bottom: 0; width: 300px; aspect-ratio: 970 / 1280;
   animation: breathe 4.8s ease-in-out infinite; transform-origin: 50% 100%;
   transition: scale .3s ease-out, rotate .35s ease-out;
+  /* The window cuts her off at the knees: fade her legs out from just above the skirt's hem (91 %) instead. */
+  mask-image: linear-gradient(to bottom, #000 82%, transparent 99%);
 }
 /* Held while she says a span; one-shot moves animate `translate` from character.js. */
 #character.whisper { scale: 1.035; }
@@ -58,12 +60,12 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #heard:empty { display: none; }
 #bubble.error #say { color: #c2416b; }
 
-#notice { bottom: 74px; z-index: 2; }
+#notice { bottom: 66px; z-index: 2; }
 #notice p { margin: 0 0 8px; line-height: 1.5; }
 #notice button { border: 0; border-radius: 999px; background: var(--blue); color: white; padding: 6px 14px; font: inherit; cursor: pointer; }
 
 #bar {
-  position: absolute; left: 14px; right: 14px; bottom: 14px; height: 46px; z-index: 3;
+  position: absolute; left: 14px; right: 14px; bottom: 6px; height: 46px; z-index: 3;
   display: flex; align-items: center; gap: 4px; padding: 0 6px;
   background: rgb(255 255 255 / 0.93); border: 1px solid var(--line); border-radius: 999px;
   box-shadow: 0 6px 22px rgb(80 110 200 / 0.2);
