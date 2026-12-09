@@ -140,14 +140,17 @@ class IpcTextOutput extends TextOutput {
   }
 }
 
+// Segment ids never repeat across sessions, so a late playback report can't land on another session's segment.
+let segments = 0
+
 /**
  * Voice to the renderer. Each segment (frames up to a flush) is played there, and the renderer
  * reports back how much of it played. An interrupted reply is kept only up to that point.
  */
 class IpcAudioOutput extends voice.AudioOutput {
+  #seg = 0
   #send
   #text
-  #seg = 0
   #open = false
   #unfinished = new Map() // seg -> the reply it speaks
   #drained = []
@@ -162,7 +165,7 @@ class IpcAudioOutput extends voice.AudioOutput {
     await super.captureFrame(frame)
     if (!this.#open) {
       this.#open = true
-      this.#unfinished.set(++this.#seg, this.#text.current)
+      this.#unfinished.set((this.#seg = ++segments), this.#text.current)
       this.onPlaybackStarted(Date.now())
     }
     this.#send('audio:frame', { seg: this.#seg, channels: frame.channels, pcm: frame.data.slice() })

@@ -183,7 +183,7 @@ api.on('status', (next) => {
   const text = status.missing.length ? `还差：${status.missing.join('、')}` : status.error ? `启动失败：${status.error}` : ''
   $('notice-text').textContent = text
   notice.classList.toggle('shown', Boolean(text))
-  if (status.mode === 'call' && !mic) openMic().then(() => { sending = status.mode === 'call' }, micFailed)
+  if (status.mode === 'call') openMic().then(() => { sending = status.mode === 'call' }, micFailed) // shares an open mic
   else if (status.mode !== 'call' && !held) closeMic()
   refresh()
 })

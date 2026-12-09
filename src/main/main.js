@@ -76,6 +76,8 @@ function missing(cfg) {
 // ---------- the agent ----------
 
 let win, settingsWin, tray, agent
+let closingAgent // the window's playback reports still go to it while it closes
+let reconnect
 let mode = 'ptt'
 let queue = Promise.resolve()
 const send = (channel, payload) => { if (win && !win.isDestroyed()) win.webContents.send(channel, payload) }
@@ -88,10 +90,13 @@ function status(extra = {}) {
 
 /** (Re)start the session; the conversation carries over. Runs one at a time. */
 function restartAgent() {
+  clearTimeout(reconnect)
   queue = queue.then(async () => {
     const old = agent
     agent = undefined
+    closingAgent = old
     await old?.close().catch(() => {})
+    closingAgent = undefined
     const chatCtx = old?.history() // after closing, so a reply cut off by the restart is in it
     const cfg = effectiveConfig()
     if (missing(cfg).length) return status()
@@ -99,7 +104,7 @@ function restartAgent() {
     status({ starting: true })
     agent = await createAgent({ ...cfg, mode, chatCtx }, send, (reason) => {
       send('agent:error', `对话断开了，正在重新连接（${reason}）`)
-      setTimeout(restartAgent, 2000)
+      reconnect = setTimeout(restartAgent, 2000)
     })
     status()
   }).catch((error) => status({ error: error.message }))
@@ -114,12 +119,12 @@ function setMode(next) {
 
 const toInt16 = (data) => (data instanceof Int16Array ? data : new Int16Array(data.buffer, data.byteOffset, data.byteLength >> 1))
 
-ipcMain.on('ready', () => { agent?.rendererReset(); status() })
+ipcMain.on('ready', () => { (agent ?? closingAgent)?.rendererReset(); status() })
 ipcMain.on('mic', (_e, pcm) => agent?.mic(toInt16(pcm)))
 ipcMain.on('ptt', (_e, down) => agent?.ptt(Boolean(down)))
 ipcMain.on('say', (_e, text) => { if (typeof text === 'string' && text.trim()) agent?.say(text.trim()) })
 ipcMain.on('typing', () => agent?.prewarm())
-ipcMain.on('played', (_e, ev) => agent?.played(ev))
+ipcMain.on('played', (_e, ev) => (agent ?? closingAgent)?.played(ev))
 ipcMain.on('mode', (_e, next) => setMode(next === 'call' ? 'call' : 'ptt'))
 ipcMain.on('open-settings', () => openSettings())
 ipcMain.handle('mic-access', async () => (process.platform !== 'darwin' || systemPreferences.askForMediaAccess('microphone')))
