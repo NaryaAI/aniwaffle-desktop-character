@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, safeStorage, screen, systemPreferences, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, screen, systemPreferences, Tray } from 'electron'
 import electronUpdater from 'electron-updater'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,7 +15,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'aniwaffle', privileges: { stand
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 if (!app.requestSingleInstanceLock()) app.quit()
 
-// ---------- settings: plain JSON, keys encrypted with the OS keychain (safeStorage) ----------
+// ---------- settings: one JSON file in the app's data folder, only the user can read it (keys included) ----------
 
 const DEFAULTS = {
   aniwaffle: { baseUrl: 'https://aniwaffle.com', voiceId: 'builtin_voice_051', model: 'waffle:0.1-flash-preview' },
@@ -24,28 +24,22 @@ const DEFAULTS = {
   persona: '', // empty = DEFAULT_PERSONA, so a new default reaches everyone who never edited it
 }
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
-let stored = { ...structuredClone(DEFAULTS), keys: {} }
+let stored = { ...structuredClone(DEFAULTS), apiKeys: {} }
 
 function loadSettings() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))
     for (const k of ['aniwaffle', 'llm', 'asr']) stored[k] = { ...DEFAULTS[k], ...saved[k] }
     stored.persona = saved.persona || ''
-    stored.keys = saved.keys ?? {}
+    stored.apiKeys = saved.apiKeys ?? {} // `keys` was the keychain-encrypted form: those are asked for again
   } catch {}
 }
 
 const keyName = (kind, provider) => (kind === 'aniwaffle' ? 'aniwaffle' : `${kind}:${provider}`)
-function getKey(name) {
-  try {
-    return stored.keys[name] ? safeStorage.decryptString(Buffer.from(stored.keys[name], 'base64')) : ''
-  } catch {
-    return '' // the keychain refused (e.g. saved by another build of the app): ask for the key again
-  }
-}
+const getKey = (name) => stored.apiKeys[name] ?? ''
 function setKey(name, value) {
-  if (value) stored.keys[name] = safeStorage.encryptString(value).toString('base64')
-  else delete stored.keys[name]
+  if (value) stored.apiKeys[name] = value
+  else delete stored.apiKeys[name]
 }
 
 /** What the session runs with: saved settings, then env vars for development (ANIWAFFLE_API_KEY, DESKTOP_CHARACTER_LLM_*). */
@@ -146,13 +140,12 @@ ipcMain.on('pass', (_e, on) => win?.setIgnoreMouseEvents(Boolean(on), { forward:
 
 // settings window: keys go in, never come back out
 ipcMain.handle('settings:get', () => {
-  const hasKey = Object.fromEntries(Object.keys(stored.keys).map((k) => [k, true]))
+  const hasKey = Object.fromEntries(Object.keys(stored.apiKeys).map((k) => [k, true]))
   const { aniwaffle, llm, asr, persona } = stored
   return { aniwaffle, llm, asr, persona, hasKey, envAniwaffle: Boolean(process.env.ANIWAFFLE_API_KEY), llmProviders: LLM_PROVIDERS, asrProviders: ASR_PROVIDERS, waffleModels: WAFFLE_MODELS, defaultPersona: DEFAULT_PERSONA }
 })
 
 ipcMain.handle('settings:save', async (_e, next) => {
-  if (!safeStorage.isEncryptionAvailable()) return { error: '系统钥匙串不可用，无法安全保存 key' }
   if (next.aniwaffle?.baseUrl && !AW_SERVERS.includes(next.aniwaffle.baseUrl)) return { error: '不认识的 Aniwaffle 服务器' }
   stored.aniwaffle = { ...stored.aniwaffle, ...pick(next.aniwaffle, ['baseUrl', 'voiceId', 'model']) }
   stored.llm = { ...stored.llm, ...pick(next.llm, ['provider', 'model', 'baseURL']) }
@@ -165,6 +158,7 @@ ipcMain.handle('settings:save', async (_e, next) => {
   }
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
   fs.writeFileSync(settingsFile(), JSON.stringify(stored, null, 2), { mode: 0o600 })
+  fs.chmodSync(settingsFile(), 0o600) // it holds the keys: also when the file was already there
   await restartAgent()
   const cfg = effectiveConfig()
   return { ok: true, missing: missing(cfg), ready: Boolean(agent) }

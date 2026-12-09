@@ -18,7 +18,7 @@ npm start
 - **耳朵 · 语音识别**：Soniox（实时）、OpenAI、Groq，或不用语音只打字。
 - **人设**：默认是说日语的 Lumi；设定本身用英文写，方便调。不管人设怎么写，后面都会接上 Waffle 标签的用法和「哪些标签在画面上有动作」（`src/main/agent.js` 的 `ACTING_RULES`），让她多用这些标签。
 
-key 用系统钥匙串加密后存在本机（Electron `safeStorage`），界面上只显示「已保存」。
+key 存在本机 App 数据目录的 `settings.json` 里（只有当前用户能读），不用系统钥匙串，所以不会弹钥匙串授权框；界面上只显示「已保存」。
 
 用法：
 
