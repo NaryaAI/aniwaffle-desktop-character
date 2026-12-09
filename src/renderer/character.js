@@ -310,7 +310,7 @@ api.on('status', (next) => {
   stage.classList.toggle('call', status.mode === 'call')
   $('mic').disabled = !status.hasAsr
   $('call').disabled = !status.hasAsr
-  $('mic').title = status.hasAsr ? '按住说话（或按住空格）' : '先在设置里选语音识别并填 key'
+  $('mic').title = status.hasAsr ? '按住说话（或按住空格；在别的 App 里按 ⌥⇧空格 开始，再按一下发送）' : '先在设置里选语音识别并填 key'
   $('call').title = status.mode === 'call' ? '挂断' : '开始通话：免提，随时可以打断她'
   const text = status.missing.length ? `还差：${status.missing.join('、')}` : status.error ? `启动失败：${status.error}` : ''
   $('notice-text').textContent = text
@@ -327,6 +327,8 @@ $('gear').addEventListener('click', () => api.send('open-settings'))
 let mic // a promise, so overlapping opens share one microphone
 let sending = false
 let held = false
+let latched = false // started by the global shortcut: ends on its next press, not on key-up or blur
+let latchTimer
 let idleClose
 
 function openMic() {
@@ -382,6 +384,8 @@ async function pttDown() {
 }
 
 function pttUp() {
+  latched = false
+  clearTimeout(latchTimer)
   if (!held) return
   held = false
   refresh()
@@ -402,7 +406,18 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Escape') $('text').blur()
 })
 addEventListener('keyup', (e) => { if (e.code === 'Space') pttUp() })
-addEventListener('blur', pttUp)
+addEventListener('blur', () => { if (!latched) pttUp() })
+api.on('ptt:toggle', () => {
+  if (held) return pttUp()
+  if (status.mode === 'call') return
+  if (!status.hasAsr) {
+    setSay('先在设置里选语音识别并填 key', { error: true })
+    return showBubble(5000)
+  }
+  pttDown()
+  latched = held
+  latchTimer = setTimeout(pttUp, 60000) // a forgotten press doesn't keep streaming to the user's ASR
+})
 
 $('call').addEventListener('click', () => api.send('mode', status.mode === 'call' ? 'ptt' : 'call'))
 

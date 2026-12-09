@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol, safeStorage, screen, systemPreferences, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, safeStorage, screen, systemPreferences, Tray } from 'electron'
 import electronUpdater from 'electron-updater'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -81,6 +81,10 @@ let win, settingsWin, tray, agent
 let closingAgent // the window's playback reports still go to it while it closes
 let reconnect
 let mode = 'ptt'
+// From any app: press once to start talking, again to send. Electron's global shortcuts only see the press,
+// so holding to talk would need a keyboard hook and macOS's Input Monitoring permission.
+const SHORTCUT = 'Alt+Shift+Space'
+let shortcutOk = false
 let queue = Promise.resolve()
 const send = (channel, payload) => { if (win && !win.isDestroyed()) win.webContents.send(channel, payload) }
 
@@ -262,7 +266,7 @@ function updateTray() {
     ...updateItems(),
     { label: visible ? '隐藏 Lumi' : '显示 Lumi', click: () => (visible ? win?.hide() : win ? win.showInactive() : createCharacter()) },
     { type: 'separator' },
-    { label: '按住说话', type: 'radio', checked: mode === 'ptt', click: () => setMode('ptt') },
+    { label: shortcutOk ? '按住说话（在别的 App 里按 ⌥⇧空格 开始，再按一下发送）' : '按住说话（⌥⇧空格 被别的 App 占用了）', type: 'radio', checked: mode === 'ptt', click: () => setMode('ptt') },
     { label: '通话（免提，随时打断）', type: 'radio', checked: mode === 'call', enabled: Boolean(effectiveConfig().asr.apiKey), click: () => setMode('call') },
     { type: 'separator' },
     { label: '设置…', click: openSettings },
@@ -285,7 +289,14 @@ app.whenReady().then(() => {
   win.on('hide', updateTray)
   restartAgent()
   startUpdater()
+  shortcutOk = globalShortcut.register(SHORTCUT, () => {
+    if (!win) return
+    if (!win.isVisible()) win.showInactive()
+    win.webContents.send('ptt:toggle')
+  })
+  updateTray()
 })
+app.on('will-quit', () => globalShortcut.unregisterAll())
 
 app.on('second-instance', () => win?.showInactive())
 app.on('window-all-closed', () => {}) // keep running in the tray
