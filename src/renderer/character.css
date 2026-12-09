@@ -24,6 +24,10 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #character.shy { rotate: -3deg; }
 #character img { position: absolute; display: block; pointer-events: none; }
 #base { inset: 0; width: 100%; height: 100%; }
+/* Larissa's motion clips, cut to the same canvas as the stills; the stills hide while one is fully shown. */
+#clip { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .15s; pointer-events: none; }
+#clip.shown { opacity: 1; }
+#character.clip > img { visibility: hidden; }
 .layer { opacity: 0; height: auto; }
 @keyframes breathe { 50% { transform: translateY(-3px) scaleY(1.004); } }
 

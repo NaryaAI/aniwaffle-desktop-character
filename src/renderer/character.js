@@ -106,6 +106,48 @@ function act(now) {
   }
 }
 
+// ---------- Larissa's motion clips (scripts/build-clips.py), played only while she is silent ----------
+
+const video = $('clip')
+const clipUrls = {}
+const clipUrl = (name) => (clipUrls[name] ??= fetch(`../../assets/lumi/clips/${name}.webm`).then((r) => r.blob()).then(URL.createObjectURL))
+for (const name of ['listen', 'nod', 'hello', 'bye']) clipUrl(name).catch(() => {}) // ready before the first one plays
+let clipToken = 0
+let listenedAt = -Infinity
+
+const voiced = () => segs.size > 0
+
+async function playClip(name) {
+  if (still.matches || voiced()) return
+  const token = ++clipToken
+  try {
+    video.src = await clipUrl(name)
+    if (token !== clipToken || voiced()) return
+    await video.play()
+  } catch {
+    return
+  }
+  if (token !== clipToken) return
+  video.classList.add('shown')
+  setTimeout(() => { if (token === clipToken) character.classList.add('clip') }, 150) // once it covers the stills
+  video.onended = () => { if (token === clipToken) stopClip() }
+}
+
+/** Back to the stills: they show at once and the clip fades out over them. */
+function stopClip() {
+  const token = ++clipToken
+  character.classList.remove('clip')
+  video.classList.remove('shown')
+  setTimeout(() => { if (token === clipToken) video.pause() }, 160)
+}
+
+/** The user started talking: she listens (at most every 8 s). */
+function listen() {
+  if (performance.now() - listenedAt < 8000) return
+  listenedAt = performance.now()
+  playClip(Math.random() < 0.5 ? 'listen' : 'nod')
+}
+
 // ---------- her voice: segments from the main process, played back to back ----------
 
 const out = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' })
@@ -116,6 +158,7 @@ const segs = new Map()
 let cursor = 0
 
 api.on('audio:frame', ({ seg, channels, pcm }) => {
+  if (video.classList.contains('shown')) stopClip() // she speaks: no clip over her voice
   const samples = pcm.length / channels
   const buffer = out.createBuffer(channels, samples, 48000)
   for (let c = 0; c < channels; c++) {
@@ -229,6 +272,7 @@ api.on('agent:state', (state) => {
     showBubble(9000)
   }
 })
+api.on('user:state', (state) => { if (state === 'speaking') listen() })
 api.on('user:text', ({ text }) => {
   $('heard').textContent = text ? `你：${text}` : ''
   if (text) showBubble()
@@ -241,7 +285,10 @@ api.on('agent:error', (message) => {
 // ---------- setup and errors ----------
 
 const notice = $('notice')
+let statusSeen = false
 api.on('status', (next) => {
+  if (statusSeen && next.mode !== status.mode) playClip(next.mode === 'call' ? 'hello' : 'bye')
+  statusSeen = true
   status = next
   stage.classList.toggle('call', status.mode === 'call')
   $('mic').disabled = !status.hasAsr
@@ -306,6 +353,7 @@ async function pttDown() {
   if (held || !status.hasAsr || status.mode === 'call') return
   held = true
   refresh()
+  listen()
   api.send('ptt', true)
   try {
     await openMic()

@@ -267,7 +267,10 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
 
   const Ev = voice.AgentSessionEventTypes
   session.on(Ev.AgentStateChanged, (ev) => send('agent:state', ev.newState))
-  session.on(Ev.UserStateChanged, (ev) => { if (ev.newState === 'speaking') waffle.prewarm() })
+  session.on(Ev.UserStateChanged, (ev) => {
+    if (ev.newState === 'speaking') waffle.prewarm()
+    send('user:state', ev.newState)
+  })
   session.on(Ev.UserInputTranscribed, (ev) => send('user:text', { text: ev.transcript, final: ev.isFinal }))
   session.on(Ev.Error, (ev) => send('agent:error', describe(ev)))
   let closing = false
