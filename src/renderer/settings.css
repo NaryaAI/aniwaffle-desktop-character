@@ -8,7 +8,15 @@
   color: var(--ink);
 }
 body { margin: 0; background: #f7f9ff; }
-form { max-width: 520px; margin: 0 auto; padding: 20px 20px 84px; }
+/* Our own title bar (the window has none, see openSettings in main.js): drags the window; on macOS the traffic lights
+   sit at its left, elsewhere the system's buttons at its right. Its line shows once the page scrolls under it. */
+#titlebar {
+  position: fixed; top: 0; left: 0; right: 0; height: 52px; z-index: 10; display: grid; place-items: center;
+  font-size: 13px; font-weight: 600; background: rgb(247 249 255 / 0.88); backdrop-filter: blur(16px);
+  border-bottom: 1px solid transparent; transition: border-color .2s; -webkit-app-region: drag; user-select: none; cursor: default;
+}
+body.scrolled #titlebar { border-bottom-color: var(--line); }
+form { max-width: 520px; margin: 0 auto; padding: 64px 20px 84px; }
 header { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
 header img { width: 44px; height: 44px; border-radius: 50%; background: white; border: 1px solid var(--line); }
 h1 { font-size: 18px; margin: 0 0 2px; }

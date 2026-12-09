@@ -5,6 +5,7 @@ const api = window.api
 const $ = (id) => document.getElementById(id)
 const stage = $('stage')
 let status = { missing: [], hasAsr: false, mode: 'ptt', ready: false }
+const NO_ASR = 'To talk, choose a speech recognition service and add its key in Settings'
 const newReply = () => ({ raw: '', from: null, cut: false, done: false, doneAt: 0, told: 0, ended: false, waved: new Set() })
 let reply = newReply() // the reply being spoken; told/ended: see tell(); waved: sentences she waved for
 
@@ -414,7 +415,7 @@ api.on('agent:state', (state) => {
 })
 api.on('user:state', (state) => { if (state === 'speaking') listen() })
 api.on('user:text', ({ text }) => {
-  $('heard').textContent = text ? `你：${text}` : ''
+  $('heard').textContent = text ? `You: ${text}` : ''
   if (text) showBubble()
 })
 api.on('agent:error', (message) => {
@@ -433,9 +434,10 @@ api.on('status', (next) => {
   stage.classList.toggle('call', status.mode === 'call')
   $('mic').disabled = !status.hasAsr
   $('call').disabled = !status.hasAsr
-  $('mic').title = status.hasAsr ? '按住说话（或按住空格；在别的 App 里按 ⌥⇧空格 开始，再按一下发送）' : '先在设置里选语音识别并填 key'
-  $('call').title = status.mode === 'call' ? '挂断' : '开始通话：免提，随时可以打断她'
-  const text = status.missing.length ? `还差：${status.missing.join('、')}` : status.error ? `启动失败：${status.error}` : ''
+  $('mic').title = status.hasAsr ? 'Hold to talk (or hold Space; from any app, ⌥⇧Space to start and again to send)' : NO_ASR
+  $('call').title = status.mode === 'call' ? 'Hang up' : 'Start a call: hands-free, interrupt her anytime'
+  $('call').ariaLabel = status.mode === 'call' ? 'Hang up' : 'Start a call'
+  const text = status.missing.length ? `Still needed: ${status.missing.join(', ')}` : status.error ? `Couldn’t start: ${status.error}` : ''
   $('notice-text').textContent = text
   notice.classList.toggle('shown', Boolean(text))
   if (status.mode === 'call') openMic().then(() => { sending = status.mode === 'call' }, micFailed) // shares an open mic
@@ -464,7 +466,7 @@ function openMic() {
 }
 
 async function startMic() {
-  if (!(await api.invoke('mic-access'))) throw new Error('没有麦克风权限：系统设置 › 隐私与安全性 › 麦克风，打开 Lumi')
+  if (!(await api.invoke('mic-access'))) throw new Error('No microphone access: turn on Lumi in System Settings › Privacy & Security › Microphone')
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
   })
@@ -534,7 +536,7 @@ api.on('ptt:toggle', () => {
   if (held) return pttUp()
   if (status.mode === 'call') return
   if (!status.hasAsr) {
-    setSay('先在设置里选语音识别并填 key', { error: true })
+    setSay(NO_ASR, { error: true })
     return showBubble(5000)
   }
   pttDown()
@@ -556,7 +558,7 @@ $('bar').addEventListener('submit', (e) => {
   const text = $('text').value.trim()
   if (!text) return
   $('text').value = ''
-  $('heard').textContent = `你：${text}`
+  $('heard').textContent = `You: ${text}`
   api.send('say', text)
 })
 $('text').addEventListener('focus', refresh)

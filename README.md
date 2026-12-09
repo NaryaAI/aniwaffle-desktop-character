@@ -11,14 +11,14 @@ npm install
 npm start
 ```
 
-第一次打开会提示还差什么，点「打开设置」填：
+第一次打开会提示还差什么，点「Open Settings」填：
 
 - **声音 · Aniwaffle**：API key（在 aniwaffle.com/app/keys 创建）、服务器、声音、模型。
 - **大脑 · LLM**：OpenAI、Anthropic、Gemini、xAI、OpenRouter、Groq、DeepSeek、本机 Ollama，或任何 OpenAI 兼容接口。
 - **耳朵 · 语音识别**：Soniox（实时）、OpenAI、Groq，或不用语音只打字。
 - **人设**：默认是说日语的 Lumi；设定本身用英文写，方便调。不管人设怎么写，后面都会接上 Waffle 标签的用法和「哪些标签在画面上有动作」（`src/main/agent.js` 的 `ACTING_RULES`），让她多用这些标签。
 
-key 存在本机 App 数据目录的 `settings.json` 里（只有当前用户能读），不用系统钥匙串，所以不会弹钥匙串授权框；界面上只显示「已保存」。
+key 存在本机 App 数据目录的 `settings.json` 里（只有当前用户能读），不用系统钥匙串，所以不会弹钥匙串授权框；界面上只显示「Saved」。
 
 用法：
 
@@ -55,7 +55,9 @@ DESKTOP_CHARACTER_LLM_PROVIDER=openai DESKTOP_CHARACTER_LLM_API_KEY=… npm star
   - 动作里她的嘴照常跟着声音动，惊讶、闭眼笑这些标签的眼睛也照样出：窗口每一帧按片段里脸的位置（`clips.json`）把嘴和眼睛贴上去。下一个动作先在另一个播放器里准备好再切过去，中间不会闪回立绘。
 
   她不说话时：你开口说话时拢耳朵听或凑近点头（8 秒内不重复），通话接通时挥手，挂断时大幅挥手告别。系统开了「减少动态效果」时不播动作片段。
-- `src/renderer/settings.*`：设置页。
+- `src/renderer/settings.*`：设置页。没有系统标题栏，页面自己画一条 52 px 的（能拖动窗口，macOS 的红绿灯在它左边）。
+
+界面文字全是英文。
 
 ## 测试
 
@@ -98,8 +100,8 @@ npm run dist:mac -- -c.mac.notarize=false
 做法照搬 waffle-vtuber 的 Streamer Assistant（`src/main/updater.cjs` 和 `patches/electron-updater+6.8.9.patch`，经 companion-desk 移植，三边保持一致）：
 
 - 只有安装版会更新：启动 10 秒后检查一次，之后每 6 小时一次，发现新版就在后台下载。
-- 菜单栏 Lumi 的菜单顶上显示版本和更新状态，也可以手动「检查更新」。
-- 下好后选「重启以更新」装上（通话中不可用，挂断后可以），或者退出时自动装。
+- 菜单栏 Lumi 的菜单顶上显示版本和更新状态，也可以手动「Check for Updates」。
+- 下好后选「Restart to Update」装上（通话中不可用，挂断后可以），或者退出时自动装。
 
 更新源是公开的 GCS bucket `aniwaffle-desktop-character-releases`（`https://storage.googleapis.com/aniwaffle-desktop-character-releases`，写在 `package.json` 的 `build.publish` 里，打进 app）。只有打 tag 的发版能写：GitHub 用 Workload Identity 登录 Google Cloud（provider `github/aniwaffle-desktop-character`，只认这个仓库的 tag；服务账号 `aniwaffle-desktop-character@brewly-390102` 只能写这个 bucket），用 `.github/scripts/publish-update-feed.mjs` 上传：带版本号的 ZIP、DMG、blockmap 只传一次、从不覆盖，`latest-mac.yml` 最后更新，而且只会往新版本走。不要手动改 bucket。
 

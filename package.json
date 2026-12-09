@@ -67,7 +67,7 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Lumi 只在你按住说话或开着通话时听麦克风。"
+        "NSMicrophoneUsageDescription": "Lumi listens only while you hold to talk or are in a call."
       }
     },
     "dmg": {

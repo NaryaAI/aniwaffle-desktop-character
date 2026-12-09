@@ -65,7 +65,7 @@ function missing(cfg) {
   const out = []
   if (!cfg.aniwaffle.apiKey) out.push('Aniwaffle API key')
   if (!cfg.llm.apiKey && !LLM_PROVIDERS[cfg.llm.provider]?.noKey) out.push('LLM key')
-  if (!cfg.llm.model && !LLM_PROVIDERS[cfg.llm.provider]?.model) out.push('LLM 模型')
+  if (!cfg.llm.model && !LLM_PROVIDERS[cfg.llm.provider]?.model) out.push('LLM model')
   return out
 }
 
@@ -103,7 +103,7 @@ function restartAgent() {
     if (mode === 'call' && !cfg.asr.apiKey) mode = 'ptt'
     status({ starting: true })
     agent = await createAgent({ ...cfg, mode, chatCtx }, send, (reason) => {
-      send('agent:error', `对话断开了，正在重新连接（${reason}）`)
+      send('agent:error', `Lost the conversation, reconnecting (${reason})`)
       reconnect = setTimeout(restartAgent, 2000)
     })
     status()
@@ -146,7 +146,7 @@ ipcMain.handle('settings:get', () => {
 })
 
 ipcMain.handle('settings:save', async (_e, next) => {
-  if (next.aniwaffle?.baseUrl && !AW_SERVERS.includes(next.aniwaffle.baseUrl)) return { error: '不认识的 Aniwaffle 服务器' }
+  if (next.aniwaffle?.baseUrl && !AW_SERVERS.includes(next.aniwaffle.baseUrl)) return { error: 'Unknown Aniwaffle server' }
   stored.aniwaffle = { ...stored.aniwaffle, ...pick(next.aniwaffle, ['baseUrl', 'voiceId', 'model']) }
   stored.llm = { ...stored.llm, ...pick(next.llm, ['provider', 'model', 'baseURL']) }
   stored.asr = { ...stored.asr, ...pick(next.asr, ['provider', 'language']) }
@@ -166,7 +166,7 @@ ipcMain.handle('settings:save', async (_e, next) => {
 
 ipcMain.handle('voices:list', async (_e, { baseUrl, apiKey }) => {
   try {
-    if (!AW_SERVERS.includes(baseUrl)) throw new Error('不认识的 Aniwaffle 服务器')
+    if (!AW_SERVERS.includes(baseUrl)) throw new Error('Unknown Aniwaffle server')
     const running = effectiveConfig().aniwaffle
     const envKey = !apiKey && !getKey('aniwaffle') // development: the env key goes with ANIWAFFLE_URL
     return { voices: await listVoices({ baseUrl: envKey ? running.baseUrl : baseUrl, apiKey: apiKey || running.apiKey }) }
@@ -200,8 +200,13 @@ function createCharacter() {
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) return settingsWin.focus()
   settingsWin = new BrowserWindow({
-    width: 560, height: 760, minWidth: 480, minHeight: 520, title: 'Lumi 设置', show: false,
+    width: 560, height: 760, minWidth: 480, minHeight: 520, title: 'Lumi Settings', show: false,
     backgroundColor: '#f7f9ff',
+    // No system title bar: the page draws its own (#titlebar, 52 px), with the window buttons inside it.
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'darwin'
+      ? { trafficLightPosition: { x: 20, y: 20 } }
+      : { titleBarOverlay: { color: '#f7f9ff', symbolColor: '#2b3150', height: 52 } }),
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false },
   })
   settingsWin.removeMenu()
@@ -210,7 +215,7 @@ function openSettings() {
 }
 
 // ---------- updates (installed builds only; updater.cjs, from waffle-vtuber, owns checking and downloading) ----------
-// The tray menu shows the version and update state at the top. A downloaded update installs on 「重启以更新」 (greyed
+// The tray menu shows the version and update state at the top. A downloaded update installs on "Restart to Update" (greyed
 // out during a call) or when the app quits. DESKTOP_CHARACTER_UPDATE_FEED_URL overrides the feed built into the app
 // (package.json build.publish), for testing an installed copy against a local feed.
 
@@ -220,7 +225,7 @@ function startUpdater() {
     autoUpdater: electronUpdater.autoUpdater, enabled: app.isPackaged, feedUrl: process.env.DESKTOP_CHARACTER_UPDATE_FEED_URL || undefined,
     autoInstallOnAppQuit: true, isLive: () => mode === 'call', onLog: (m) => console.info('update: ' + m),
     onStatus: (s) => {
-      tray?.setToolTip(s.state === 'ready' ? `Lumi · ${s.version} 已下载，重启即可更新` : 'Lumi')
+      tray?.setToolTip(s.state === 'ready' ? `Lumi · ${s.version} downloaded, restart to update` : 'Lumi')
       updateTray()
     },
   })
@@ -231,16 +236,16 @@ function updateItems() {
   if (!updater) return []
   const s = updater.status
   const line = {
-    checking: '正在检查更新…', available: `发现 ${s.version}`,
-    downloading: `正在下载 ${s.version}` + (s.progress == null ? '…' : `（${Math.round(s.progress * 100)}%）`),
-    ready: s.detail ? '重启没有成功，请再试一次' : `${s.version} 已下载`, current: '已是最新',
-    error: s.version ? `${s.version} 下载失败，稍后自动重试` : '检查更新失败',
-    unsupported: app.isPackaged ? '这份安装不能自动更新' : '开发版不自动更新',
+    checking: 'Checking for updates…', available: `${s.version} available`,
+    downloading: `Downloading ${s.version}` + (s.progress == null ? '…' : ` (${Math.round(s.progress * 100)}%)`),
+    ready: s.detail ? 'Restart didn’t work, try again' : `${s.version} downloaded`, current: 'Up to date',
+    error: s.version ? `Couldn’t download ${s.version}, retrying later` : 'Couldn’t check for updates',
+    unsupported: app.isPackaged ? 'This copy can’t update itself' : 'Development builds don’t update',
   }[s.state]
   return [
-    ...(s.state === 'ready' ? [{ label: `重启以更新到 ${s.version}` + (mode === 'call' ? '（挂断后可用）' : ''), enabled: s.canInstallNow, click: () => updater.installNow() }] : []),
-    { label: `版本 ${app.getVersion()}` + (line ? ` · ${line}` : ''), enabled: false },
-    ...(['idle', 'current', 'error'].includes(s.state) ? [{ label: '检查更新', click: checkNow }] : []),
+    ...(s.state === 'ready' ? [{ label: `Restart to Update to ${s.version}` + (mode === 'call' ? ' (after the call)' : ''), enabled: s.canInstallNow, click: () => updater.installNow() }] : []),
+    { label: `Version ${app.getVersion()}` + (line ? ` · ${line}` : ''), enabled: false },
+    ...(['idle', 'current', 'error'].includes(s.state) ? [{ label: 'Check for Updates', click: checkNow }] : []),
     { type: 'separator' },
   ]
 }
@@ -248,9 +253,9 @@ function updateItems() {
 // A check the user asked for answers in a dialog; background checks stay silent.
 async function checkNow() {
   const s = await updater.check('interactive')
-  const found = ['发现新版本 ' + s.version, '正在后台下载。下好后在菜单栏 Lumi 的菜单里选「重启以更新」。']
-  const say = { current: ['已经是最新版本', '当前版本 ' + app.getVersion() + '。'], error: ['检查更新失败', '请检查网络，稍后再试。'], available: found, downloading: found }[s.state]
-  if (say) dialog.showMessageBox({ type: 'info', message: say[0], detail: say[1], buttons: ['好'] })
+  const found = [`Lumi ${s.version} is available`, 'It’s downloading in the background. When it’s ready, choose “Restart to Update” in Lumi’s menu bar menu.']
+  const say = { current: ['Lumi is up to date', `You have version ${app.getVersion()}.`], error: ['Couldn’t check for updates', 'Check your connection and try again later.'], available: found, downloading: found }[s.state]
+  if (say) dialog.showMessageBox({ type: 'info', message: say[0], detail: say[1], buttons: ['OK'] })
 }
 
 function updateTray() {
@@ -258,13 +263,13 @@ function updateTray() {
   const visible = win?.isVisible()
   tray.setContextMenu(Menu.buildFromTemplate([
     ...updateItems(),
-    { label: visible ? '隐藏 Lumi' : '显示 Lumi', click: () => (visible ? win?.hide() : win ? win.showInactive() : createCharacter()) },
+    { label: visible ? 'Hide Lumi' : 'Show Lumi', click: () => (visible ? win?.hide() : win ? win.showInactive() : createCharacter()) },
     { type: 'separator' },
-    { label: shortcutOk ? '按住说话（在别的 App 里按 ⌥⇧空格 开始，再按一下发送）' : '按住说话（⌥⇧空格 被别的 App 占用了）', type: 'radio', checked: mode === 'ptt', click: () => setMode('ptt') },
-    { label: '通话（免提，随时打断）', type: 'radio', checked: mode === 'call', enabled: Boolean(effectiveConfig().asr.apiKey), click: () => setMode('call') },
+    { label: shortcutOk ? 'Push to Talk (from any app: ⌥⇧Space to start, again to send)' : 'Push to Talk (⌥⇧Space is taken by another app)', type: 'radio', checked: mode === 'ptt', click: () => setMode('ptt') },
+    { label: 'Call (hands-free, interrupt anytime)', type: 'radio', checked: mode === 'call', enabled: Boolean(effectiveConfig().asr.apiKey), click: () => setMode('call') },
     { type: 'separator' },
-    { label: '设置…', click: openSettings },
-    { label: '退出', role: 'quit' },
+    { label: 'Settings…', click: openSettings },
+    { label: 'Quit Lumi', role: 'quit' },
   ]))
 }
 

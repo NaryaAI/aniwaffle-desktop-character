@@ -1,90 +1,91 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
-  <title>Lumi 设置</title>
+  <title>Lumi Settings</title>
   <link rel="stylesheet" href="settings.css">
   <script type="module" src="settings.js"></script>
 </head>
 <body>
+  <div id="titlebar">Settings</div>
   <form id="form" autocomplete="off">
     <header>
       <img src="../../assets/lumi/tray@2x.png" alt="">
       <div>
-        <h1>Lumi 设置</h1>
-        <p>key 只存在这台电脑上，只有你的账户能读。Lumi 只连 Aniwaffle 和你在这里选的服务。</p>
+        <h1>Lumi</h1>
+        <p>Your keys stay on this computer, readable only by your account. Lumi connects only to Aniwaffle and the services you choose here.</p>
       </div>
     </header>
 
     <section>
-      <h2>声音 · Aniwaffle</h2>
+      <h2>Voice · Aniwaffle</h2>
       <label>API key
         <input id="aw-key" type="password" spellcheck="false">
-        <small>在 <span class="mono">aniwaffle.com/app/keys</span> 创建。</small>
+        <small>Create one at <span class="mono">aniwaffle.com/app/keys</span>.</small>
       </label>
-      <label>服务器
+      <label>Server
         <select id="aw-base">
           <option value="https://aniwaffle.com">aniwaffle.com</option>
-          <option value="https://jp.aniwaffle.com">jp.aniwaffle.com（在日本用这个，更快）</option>
+          <option value="https://jp.aniwaffle.com">jp.aniwaffle.com (faster in Japan)</option>
         </select>
       </label>
       <div class="row">
-        <label>声音
+        <label>Voice
           <select id="aw-voice"></select>
           <small id="aw-voice-note"></small>
         </label>
-        <label>模型
+        <label>Model
           <select id="aw-model"></select>
         </label>
       </div>
     </section>
 
     <section>
-      <h2>大脑 · LLM</h2>
-      <label>服务
+      <h2>Brain · LLM</h2>
+      <label>Service
         <select id="llm-provider"></select>
       </label>
       <label id="llm-key-row">API key
         <input id="llm-key" type="password" spellcheck="false">
       </label>
-      <label>模型
+      <label>Model
         <input id="llm-model" type="text" spellcheck="false">
       </label>
-      <label id="llm-base-row">接口地址
+      <label id="llm-base-row">API base URL
         <input id="llm-base" type="url" spellcheck="false">
       </label>
     </section>
 
     <section>
-      <h2>耳朵 · 语音识别</h2>
-      <label>服务
+      <h2>Ears · Speech recognition</h2>
+      <label>Service
         <select id="asr-provider"></select>
       </label>
       <label id="asr-key-row">API key
         <input id="asr-key" type="password" spellcheck="false">
       </label>
-      <label>你说的语言
+      <label>Language you speak
         <select id="asr-language">
-          <option value="">自动（日语、中文、英语）</option>
-          <option value="ja">日本語</option>
-          <option value="zh">中文</option>
+          <option value="">Auto (Japanese, Chinese, English)</option>
+          <option value="ja">Japanese</option>
+          <option value="zh">Chinese</option>
           <option value="en">English</option>
         </select>
       </label>
     </section>
 
     <section>
-      <h2>人设</h2>
-      <label>Lumi 的设定（发给 LLM 的系统提示）
+      <h2>Persona</h2>
+      <label>Who Lumi is (the system prompt sent to the LLM)
         <textarea id="persona" rows="6" spellcheck="false"></textarea>
       </label>
-      <button id="persona-reset" type="button" class="link">恢复默认设定</button>
+      <button id="persona-reset" type="button" class="link">Restore default</button>
     </section>
 
     <footer>
       <span id="result" role="status"></span>
-      <button id="save" type="submit">保存</button>
+      <button id="save" type="submit">Save</button>
     </footer>
   </form>
 </body>

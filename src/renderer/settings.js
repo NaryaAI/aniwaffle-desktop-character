@@ -6,7 +6,7 @@ const keyName = (kind, provider) => (kind === 'aniwaffle' ? 'aniwaffle' : `${kin
 for (const [id, name] of Object.entries(s.waffleModels)) $('aw-model').add(new Option(name, id))
 for (const [id, p] of Object.entries(s.llmProviders)) $('llm-provider').add(new Option(p.name, id))
 for (const [id, p] of Object.entries(s.asrProviders)) $('asr-provider').add(new Option(p.name, id))
-$('asr-provider').add(new Option('不用语音（只打字）', 'none'))
+$('asr-provider').add(new Option('None (typing only)', 'none'))
 if (![...$('aw-base').options].some((o) => o.value === s.aniwaffle.baseUrl)) $('aw-base').add(new Option(s.aniwaffle.baseUrl, s.aniwaffle.baseUrl))
 
 $('aw-base').value = s.aniwaffle.baseUrl
@@ -19,13 +19,13 @@ $('asr-provider').value = s.asr.provider
 $('asr-language').value = s.asr.language
 $('persona').value = s.persona || s.defaultPersona
 
-function keyField(input, name, fallback = '粘贴你的 key') {
+function keyField(input, name, fallback = 'Paste your key') {
   input.value = ''
-  input.placeholder = s.hasKey[name] ? '已保存（不改就留空）' : fallback
+  input.placeholder = s.hasKey[name] ? 'Saved (leave empty to keep it)' : fallback
 }
 
 function syncAniwaffle() {
-  keyField($('aw-key'), 'aniwaffle', s.envAniwaffle ? '没填：正在用环境变量里的 key（开发用）' : '粘贴你的 Aniwaffle key')
+  keyField($('aw-key'), 'aniwaffle', s.envAniwaffle ? 'Empty: using the key from the environment (development)' : 'Paste your Aniwaffle key')
 }
 
 function syncLlm() {
@@ -33,7 +33,7 @@ function syncLlm() {
   const preset = s.llmProviders[provider]
   $('llm-key-row').hidden = Boolean(preset.noKey)
   keyField($('llm-key'), keyName('llm', provider))
-  $('llm-model').placeholder = preset.model ? `默认 ${preset.model}` : '必填，填这个服务里的模型名'
+  $('llm-model').placeholder = preset.model ? `Default: ${preset.model}` : 'Required: the model name at this service'
   $('llm-base-row').hidden = !preset.ownUrl
   $('llm-base').placeholder = preset.baseURL || 'https://…/v1'
 }
@@ -57,10 +57,10 @@ async function loadVoices() {
   const current = select.value || s.aniwaffle.voiceId
   const typed = $('aw-key').value.trim()
   if (!typed && !s.hasKey.aniwaffle && !s.envAniwaffle) {
-    $('aw-voice-note').textContent = '填好 key 后列出能用的声音'
+    $('aw-voice-note').textContent = 'Add your key to list the voices you can use'
     return
   }
-  $('aw-voice-note').textContent = '读取声音列表…'
+  $('aw-voice-note').textContent = 'Loading voices…'
   const result = await api.invoke('voices:list', { baseUrl: $('aw-base').value, apiKey: typed })
   if (result.error) {
     $('aw-voice-note').textContent = result.error
@@ -81,7 +81,7 @@ function result(text, error = false) {
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault()
   $('save').disabled = true
-  result('保存中，Lumi 会用新设置重新连接…')
+  result('Saving. Lumi reconnects with the new settings…')
   const llmProvider = $('llm-provider').value
   const asrProvider = $('asr-provider').value
   const keys = {}
@@ -101,11 +101,12 @@ $('form').addEventListener('submit', async (e) => {
   syncAniwaffle()
   syncLlm()
   syncAsr()
-  if (saved.missing.length) result(`已保存。还差：${saved.missing.join('、')}`)
-  else result(saved.ready ? '已保存，Lumi 已经用新设置连好了' : '已保存，但 Lumi 没能启动，错误在她的气泡里', !saved.ready)
+  if (saved.missing.length) result(`Saved. Still needed: ${saved.missing.join(', ')}`)
+  else result(saved.ready ? 'Saved. Lumi is connected with the new settings.' : 'Saved, but Lumi couldn’t start: the error is in her speech bubble.', !saved.ready)
 })
 
 syncAniwaffle()
 syncLlm()
 syncAsr()
 loadVoices()
+addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 0), { passive: true })

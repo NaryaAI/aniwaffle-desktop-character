@@ -22,20 +22,20 @@ export const LLM_PROVIDERS = {
   openrouter: { name: 'OpenRouter', model: '', baseURL: 'https://openrouter.ai/api/v1', ownUrl: true },
   groq: { name: 'Groq', model: 'openai/gpt-oss-120b', baseURL: 'https://api.groq.com/openai/v1' },
   deepseek: { name: 'DeepSeek', model: 'deepseek-chat', baseURL: 'https://api.deepseek.com/v1' },
-  ollama: { name: 'Ollama（本机）', model: '', baseURL: 'http://127.0.0.1:11434/v1', noKey: true, ownUrl: true },
-  custom: { name: '其他 OpenAI 兼容接口', model: '', baseURL: '', ownUrl: true },
+  ollama: { name: 'Ollama (on this computer)', model: '', baseURL: 'http://127.0.0.1:11434/v1', noKey: true, ownUrl: true },
+  custom: { name: 'Other OpenAI-compatible API', model: '', baseURL: '', ownUrl: true },
 }
 
 export const ASR_PROVIDERS = {
-  soniox: { name: 'Soniox（实时）', model: 'stt-rt-v6' }, // v5 is removed on 2026-12-15
+  soniox: { name: 'Soniox (real-time)', model: 'stt-rt-v6' }, // v5 is removed on 2026-12-15
   openai: { name: 'OpenAI', model: 'gpt-4o-mini-transcribe' },
   groq: { name: 'Groq', model: 'whisper-large-v3-turbo' },
 }
 
 export const WAFFLE_MODELS = {
-  'waffle:0.1-flash-preview': 'Flash（最快）',
-  'waffle:0.1-preview': 'Mono（更细腻）',
-  'waffle:0.1-stereo-preview': 'Stereo（立体声，戴耳机听）',
+  'waffle:0.1-flash-preview': 'Flash (fastest)',
+  'waffle:0.1-preview': 'Mono (more nuanced)',
+  'waffle:0.1-stereo-preview': 'Stereo (for headphones)',
 }
 
 export const DEFAULT_PERSONA = `You are Lumi, Aniwaffle's mascot girl, and you now live on the user's desktop.
@@ -262,8 +262,8 @@ class Character extends voice.Agent {
 
 const describe = (ev) => {
   const error = ev.error?.error ?? ev.error
-  const where = { stt: '语音识别', llm: 'LLM', tts: 'Aniwaffle' }[String(ev.error?.type ?? '').split('_')[0]] ?? ''
-  return `${where ? `${where}：` : ''}${error?.message ?? String(error)}`
+  const where = { stt: 'Speech recognition', llm: 'LLM', tts: 'Aniwaffle' }[String(ev.error?.type ?? '').split('_')[0]] ?? ''
+  return `${where ? `${where}: ` : ''}${error?.message ?? String(error)}`
 }
 
 /**
@@ -374,7 +374,7 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
 /** Voices this Aniwaffle key can use: [{ id, name }]. */
 export async function listVoices({ baseUrl = 'https://aniwaffle.com', apiKey }) {
   const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/v1/voices`, { headers: { Authorization: `Bearer ${apiKey}` } })
-  if (!res.ok) throw new Error(res.status === 401 ? 'Aniwaffle key 无效' : `Aniwaffle ${res.status}`)
+  if (!res.ok) throw new Error(res.status === 401 ? 'Aniwaffle key is invalid' : `Aniwaffle ${res.status}`)
   const { voices } = await res.json()
   return voices.map(({ id, name }) => ({ id, name }))
 }
