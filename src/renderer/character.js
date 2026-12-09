@@ -1,10 +1,12 @@
-import { actingAt, cutAt, spokenText } from '../shared/beats.js'
+import { actingAt, cutAt, secondsToSay, spokenText } from '../shared/beats.js'
+import { gestureFor, pickGesture, sentences, WAVES } from '../shared/gestures.js'
 
 const api = window.api
 const $ = (id) => document.getElementById(id)
 const stage = $('stage')
 let status = { missing: [], hasAsr: false, mode: 'ptt', ready: false }
-let reply = { raw: '', from: null, cut: false, done: false, told: 0, ended: false } // the reply being spoken; told/ended: see tell()
+const newReply = () => ({ raw: '', from: null, cut: false, done: false, doneAt: 0, told: 0, ended: false, waved: new Set() })
+let reply = newReply() // the reply being spoken; told/ended: see tell(); waved: sentences she waved for
 
 // ---------- Lumi: one base image, pixel-aligned layers (two mouths, closed eyes, wide eyes) ----------
 
@@ -13,6 +15,12 @@ const [W, H] = layers.size
 for (const name of ['mouth-open', 'smile-open', 'proud', 'surprised']) {
   const [x0, y0, x1] = layers[name]
   Object.assign($(name).style, { left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`, width: `${((x1 - x0) / W) * 100}%` })
+}
+
+/** A layer on the stills and its copy on a gesture's face (see placeFace). */
+function showLayer(name, on, onFace = on) {
+  $(name).style.opacity = on ? 1 : 0
+  $(`face-${name}`).style.opacity = onFace ? 1 : 0
 }
 
 // Mouth by loudness, like Larissa's film pipeline: closed (base) / half (mouth-open) / wide (smile-open).
@@ -25,16 +33,16 @@ function setMouth(next) {
   if (next === mouth || now - mouthAt < 70) return
   mouth = next
   mouthAt = now
-  $('mouth-open').style.opacity = next === 'half' ? 1 : 0
-  $('smile-open').style.opacity = next === 'wide' ? 1 : 0
+  showLayer('mouth-open', next === 'half')
+  showLayer('smile-open', next === 'wide')
 }
 
 // Eyes: her usual ones (base), closed (proud) or wide (surprised). A blink closes them whatever they are.
 let eyes = null
 let blinking = false
-function showEyes() {
-  $('proud').style.opacity = blinking || eyes === 'proud' ? 1 : 0
-  $('surprised').style.opacity = !blinking && eyes === 'surprised' ? 1 : 0
+function showEyes() { // on a gesture's face only the tag eyes: the clip blinks by itself
+  showLayer('proud', blinking || eyes === 'proud', eyes === 'proud')
+  showLayer('surprised', !blinking && eyes === 'surprised', eyes === 'surprised')
 }
 
 function blink() {
@@ -106,47 +114,153 @@ function act(now) {
   }
 }
 
-// ---------- Larissa's motion clips (scripts/build-clips.py), played only while she is silent ----------
+// ---------- Larissa's gestures (scripts/build-clips.py, src/shared/gestures.js) ----------
+// While she talks she makes one after another, picked for the sentence she is saying; each starts and ends in her rest
+// pose. She also listens when the user starts talking and waves when a call starts or ends. Her mouth and tag eyes are
+// drawn onto the clip's moving face, frame by frame. The next gesture loads in the hidden player while the shown one
+// holds its frame, so she never blanks between two.
 
-const video = $('clip')
+const clips = await (await fetch('../../assets/lumi/clips/clips.json')).json()
+const seconds = {}
+for (const [name, c] of Object.entries(clips)) seconds[name] = c.frames / c.fps
 const clipUrls = {}
-const clipUrl = (name) => (clipUrls[name] ??= fetch(`../../assets/lumi/clips/${name}.webm`).then((r) => r.blob()).then(URL.createObjectURL))
-for (const name of ['listen', 'nod', 'hello', 'bye']) clipUrl(name).catch(() => {}) // ready before the first one plays
-let clipToken = 0
-let listenedAt = -Infinity
+const clipUrl = (name) => (clipUrls[name] ??= fetch(`../../assets/lumi/clips/${name}.webm`).then((r) => r.blob()).then(URL.createObjectURL)
+  .catch((e) => { delete clipUrls[name]; throw e })) // a failed load is tried again next time
+for (const name of Object.keys(clips)) clipUrl(name).catch(() => {}) // ready before the first one plays
 
-const voiced = () => segs.size > 0
+const players = [$('clip'), $('clip2')]
+const face = $('face')
+let front = 0
+let playing = null // the gesture on screen: { name, token }
+let starting = false
+let clipToken = 0
+let zIndex = 1
+let recent = [] // gestures made so far, oldest first
+let listenedAt = -Infinity
+let lookedAt = 0
+
+for (const img of face.children) {
+  const [x0, y0, x1, y1] = layers[img.dataset.layer]
+  Object.assign(img.style, { width: `${x1 - x0}px`, height: `${y1 - y0}px` })
+}
+
+/** Lay her mouths and eyes on the clip's face: layer pixels → canvas → clip pixels → shown pixels. */
+function placeFace(name, frame) {
+  const c = clips[name]
+  const i = Math.min(c.frames - 1, Math.max(0, frame))
+  const [a, b, e, c2, d, f] = c.face[i]
+  const s = character.clientWidth / (players[front].videoWidth || 600)
+  for (const img of face.children) {
+    const [x0, y0] = layers[img.dataset.layer]
+    img.style.transform = `matrix(${s * a}, ${s * c2}, ${s * b}, ${s * d}, ${s * (a * x0 + b * y0 + e)}, ${s * (c2 * x0 + d * y0 + f)})`
+  }
+  face.style.filter = `brightness(${c.gain[i]})` // the clip's light on her face
+}
+
+/** Follow the shown player frame by frame. */
+function follow(player, token, name) {
+  player.requestVideoFrameCallback((_, meta) => {
+    if (playing?.token !== token) return
+    placeFace(name, Math.round(meta.mediaTime * clips[name].fps))
+    follow(player, token, name)
+  })
+}
 
 async function playClip(name) {
-  if (still.matches || voiced()) return
+  if (still.matches || !clips[name]) return stopClip() // nothing left on screen from the last one
   const token = ++clipToken
-  character.classList.remove('clip') // the stills cover while the next clip loads
-  video.classList.remove('shown')
+  const player = players[1 - front]
+  starting = true
   try {
-    video.src = await clipUrl(name)
-    if (token !== clipToken || voiced()) return
-    await video.play()
+    player.src = await clipUrl(name)
+    if (token !== clipToken) return
+    await player.play()
   } catch {
+    if (token === clipToken) stopClip()
     return
+  } finally {
+    if (token === clipToken) starting = false
   }
-  if (token !== clipToken) return
-  if (voiced()) return stopClip() // her voice came in while it started
-  video.classList.add('shown')
-  setTimeout(() => { if (token === clipToken) character.classList.add('clip') }, 150) // once it covers the stills
-  video.onended = () => { if (token === clipToken) stopClip() }
+  if (token !== clipToken) return player.pause()
+  const old = players[front]
+  front = 1 - front
+  player.style.zIndex = ++zIndex // over the one before; that one keeps its frame until this covers it
+  player.classList.add('shown')
+  playing = { name, token }
+  recent = [...recent.slice(-5), name]
+  placeFace(name, 0)
+  follow(player, token, name)
+  player.onended = () => { if (token === clipToken) next() }
+  setTimeout(() => {
+    if (token !== clipToken) return
+    character.classList.add('clip') // the stills hide once it covers them
+    old.classList.remove('shown')
+    old.pause()
+  }, 150)
 }
 
 /** Back to the stills: they show at once and the clip fades out over them. */
 function stopClip() {
   const token = ++clipToken
+  playing = null
+  starting = false
   character.classList.remove('clip')
-  video.classList.remove('shown')
-  setTimeout(() => { if (token === clipToken) video.pause() }, 160)
+  for (const player of players) player.classList.remove('shown')
+  setTimeout(() => { if (token === clipToken) for (const player of players) player.pause() }, 160)
 }
 
-/** The user started talking: she listens (at most every 8 s). */
+/** A gesture ended: the next one while she talks (or a wave she still owes), else the stills. */
+function next() {
+  const name = gestureNow()
+  if (name) playClip(name)
+  else stopClip()
+}
+
+const talking = () => segs.size > 0 && reply.from !== null && !reply.cut && !reply.done && out.state === 'running' && out.currentTime >= reply.from
+
+/** Where her voice is in the reply: the sentences, the one being said, and how much is said. */
+function whereInReply() {
+  const all = sentences(reply.raw)
+  const said = cutAt(reply.raw, out.currentTime - reply.from).length
+  let i = all.findIndex((s) => s.end > said)
+  if (i < 0) i = all.length - 1
+  return { all, i, said }
+}
+
+/** A sentence that waves (hello, bye) she hasn't waved for yet. */
+const waves = (s) => WAVES.has(gestureFor(s.text)) && !reply.waved.has(s.start)
+
+/** The gesture to make now, or null. */
+function gestureNow() {
+  if (!talking()) { // she just finished: the closing wave she said but had no time to make (bye after the words)
+    const owed = !reply.cut && performance.now() - reply.doneAt < 2500 && sentences(reply.raw).at(-1)
+    if (!owed || !waves(owed)) return null
+    reply.waved.add(owed.start)
+    return gestureFor(owed.text)
+  }
+  const { all, i, said } = whereInReply()
+  if (i < 0) return null
+  const later = all.slice(i + 1).find(waves)
+  const waveIn = later ? secondsToSay(reply.raw.slice(said, later.start)) : Infinity
+  const waved = WAVES.has(gestureFor(all[i].text)) && reply.waved.has(all[i].start) // no second wave for one sentence
+  const name = pickGesture({ text: waved ? '' : all[i].text, recent, waveIn, seconds })
+  if (WAVES.has(name)) reply.waved.add(all[i].start)
+  return name
+}
+
+/** Called with her voice: start a gesture when none is on (checked a few times a second). */
+function gesture() {
+  const now = performance.now()
+  if (playing || starting || still.matches || now - lookedAt < 250) return
+  lookedAt = now
+  if (!talking()) return
+  const name = gestureNow()
+  if (name) playClip(name)
+}
+
+/** The user started talking: she listens (at most every 8 s, never over a gesture or her own voice). */
 function listen() {
-  if (voiced() || performance.now() - listenedAt < 8000) return // while she talks, that's mostly her own echo
+  if (playing || starting || segs.size || performance.now() - listenedAt < 8000) return
   listenedAt = performance.now()
   playClip(Math.random() < 0.5 ? 'listen' : 'nod')
 }
@@ -161,7 +275,6 @@ const segs = new Map()
 let cursor = 0
 
 api.on('audio:frame', ({ seg, channels, pcm }) => {
-  if (video.classList.contains('shown')) stopClip() // she speaks: no clip over her voice
   const samples = pcm.length / channels
   const buffer = out.createBuffer(channels, samples, 48000)
   for (let c = 0; c < channels; c++) {
@@ -202,6 +315,7 @@ function finish(seg) {
 }
 
 api.on('audio:clear', () => {
+  stopClip() // cut off: the gesture stops with her voice
   const now = out.currentTime
   for (const [seg, s] of segs) {
     for (const source of s.sources) {
@@ -232,6 +346,7 @@ const wave = new Float32Array(analyser.fftSize)
     setSay(spokenText(said).trim())
     tell(spokenText(said))
     act(out.state === 'running' ? actingAt(reply.raw, said) : null) // paused: her usual face until she goes on
+    gesture()
   } else act(null)
   requestAnimationFrame(lipSync)
 })()
@@ -275,7 +390,7 @@ api.on('agent:state', (state) => {
   stage.classList.toggle('hearing', state === 'listening')
   if (state === 'thinking') {
     toldAll()
-    reply = { raw: '', from: null, cut: false, done: false, told: 0, ended: false }
+    reply = newReply()
     soundsDone = 0
     setSay('')
     bubble.classList.add('thinking')
@@ -289,6 +404,8 @@ api.on('agent:state', (state) => {
     if (!reply.cut && reply.from !== null) tell(spokenText(reply.raw))
     toldAll()
     reply.done = true
+    reply.doneAt = performance.now()
+    if (!playing && !starting) next() // a closing wave she still owes
     showBubble(9000)
   }
 })

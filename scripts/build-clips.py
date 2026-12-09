@@ -1,10 +1,13 @@
-"""Cut Larissa's motion clips into the closed-mouth, transparent clips the window plays while Lumi is silent.
+"""Cut Larissa's ten motion clips into closed-mouth, transparent clips the window plays as Lumi's gestures.
 
 Sources: animated-waffle branch larissa/aniwaffle-lumi-update-1209, docs/lumi-update/pipeline/clips/<id>-lip.mp4
 (Git LFS; MiniMax-H3, green screen, 3:4, framed like her still src/first.png), copied to assets/lumi-source/clips/.
 Per frame, the same steps as her pipeline_d.py: track the face from the still (affine), paint the clip's own mouth
 out, lay neutral's closed mouth on, key the green. The result is cropped to the expression canvas (970x1280), so it
 sits exactly on the stills, and written as VP9 with alpha to assets/lumi/clips/<name>.webm.
+assets/lumi/clips/clips.json has, per clip and frame, where her face is (canvas -> clip pixels), so the window can lay
+its mouths and eyes on her moving face.
+A clip's still tail (she has settled and holds) is cut off, so gestures follow each other without waiting.
 Run: python3 scripts/build-clips.py  (needs opencv-python-headless, numpy and ffmpeg with libvpx-vp9)"""
 import json, subprocess, sys
 import cv2
@@ -12,11 +15,24 @@ import numpy as np
 
 SRC = "assets/lumi-source"
 OUT = "assets/lumi/clips"
-CLIPS = {"listen": "P01", "nod": "P03", "hello": "P02", "bye": "P10"}  # when the window plays it → Larissa's clip
+# name → Larissa's clip (her action for it, from motion-d-parts.json)
+CLIPS = {
+    "listen": "P01",  # blinks in surprise, tilts her head, cups a hand behind her ear
+    "hello": "P02",  # lights up and waves beside her face
+    "nod": "P03",  # leans in and nods twice, arms down
+    "point": "P04",  # index finger up, proud
+    "ask": "P05",  # leans in, head tilted: "right?"
+    "onemore": "P06",  # one finger up beside her face: "and another thing"
+    "cheer": "P07",  # small fist pump in front of her chest, nods
+    "size": "P08",  # hands show "this long", then "this short"
+    "me": "P09",  # sways, then a palm on her chest: "me"
+    "bye": "P10",  # big wave goodbye
+}
 # P10 waves to its last frame. Frame 54 matches frame 29 (about two frames' change), so she waves up to 54, then
 # goes back from 29 to the first frame: the hand comes down and she ends on the still. The others end on the still.
 ORDER = {"bye": list(range(55)) + list(range(29, -1, -1))}
 AW, AH = 970, 1280
+INFO = {}  # → clips.json
 OUT_W, OUT_H = 600, 792  # 2x the 300 px she is drawn at
 FACE, HEADBOX = (392, 292, 600, 470), (300, 120, 690, 500)
 X0, Y0, X1, Y1 = 446, 398, 560, 470  # her mouth box
@@ -137,39 +153,57 @@ def build(name, cid):
     to_clip = to3(S0) @ np.array([[AW / OUT_W, 0, 0], [0, AH / OUT_H, 0], [0, 0, 1]], np.float32)
     ck = (430, 372, 470, 400)  # a patch of cheek under her eyes, for the skin colour
     s_mean = closed[ck[1]:ck[3], ck[0]:ck[2]].reshape(-1, 3).mean(0)
+    kept = 0
+    out, mouth, gain = [], [], []
+    for fr, A in ((frames[k], As[k]) for k in ORDER.get(name, range(len(frames)))):
+        f = fr.astype(np.float32)
+        wm = cv2.warpAffine(MASK, A, (W, H), flags=cv2.INTER_LINEAR)
+        red = float((((f[:, :, 2] - f[:, :, 1]) > 55) * wm).sum() / max(wm.sum(), 1))
+        c0, c1 = (A @ np.array([ck[0], ck[1], 1.0])).astype(int), (A @ np.array([ck[2], ck[3], 1.0])).astype(int)
+        v = f[min(c0[1], c1[1]):max(c0[1], c1[1]) + 1, min(c0[0], c1[0]):max(c0[0], c1[0]) + 1].reshape(-1, 3)
+        g = np.clip(v.mean(0) / s_mean, .9, 1.1) if len(v) else np.ones(3)
+        if red < .02:
+            kept += 1  # her mouth is already closed here: leave it as drawn
+        else:
+            f = erase_mouth(f, A, W, H, v.mean(0) if len(v) else s_mean)
+            sa = cv2.warpAffine(LINE, A, (W, H), flags=cv2.INTER_LINEAR)[:, :, None]
+            f = f * (1 - sa) + cv2.warpAffine(closed * g, A, (W, H), flags=cv2.INTER_LINEAR) * sa
+        b, gg, r = f[:, :, 0], f[:, :, 1], f[:, :, 2]
+        alpha = 1 - np.clip((gg - np.maximum(r, b) - 28) / 46, 0, 1)  # key the green
+        f[:, :, 1] = np.minimum(gg, np.maximum(r, b) + 6)  # and take the green spill off her edges
+        bgra = np.dstack([np.clip(f, 0, 255), alpha * 255]).astype(np.uint8)
+        out.append(cv2.warpAffine(bgra, to_clip[:2], (OUT_W, OUT_H), flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP))
+        mouth.append((np.linalg.inv(to_clip) @ to3(A))[:2])  # canvas -> clip pixels: where the window draws her face
+        gain.append(float(g.mean()))
+    # cut the still tail: from her biggest move on, the first frame after which she no longer changes
+    small = np.array([cv2.resize(o, (OUT_W // 4, OUT_H // 4), interpolation=cv2.INTER_AREA) for o in out], np.float32) / 255
+    small = np.concatenate([small[..., :3] * small[..., 3:], small[..., 3:]], -1)
+    rest = np.abs(small - small[-1]).mean((1, 2, 3)) * 1000  # how far each frame is from where she settles
+    peak = int(np.argmax(rest))
+    settled = next(i for i in range(peak, len(rest)) if rest[i:].max() <= 4)
+    end = len(out) if name in ORDER else min(len(out), settled + 3)
     dst = f"{OUT}/{name}.webm"
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{OUT_W}x{OUT_H}", "-r", str(fps),
                            "-i", "-", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "32", "-row-mt", "1", "-an", dst],
                           stdin=subprocess.PIPE)
-    kept = 0
-    order = ORDER.get(name, range(len(frames)))
-    for fr, A in ((frames[k], As[k]) for k in order):
-        f = fr.astype(np.float32)
-        wm = cv2.warpAffine(MASK, A, (W, H), flags=cv2.INTER_LINEAR)
-        red = float((((f[:, :, 2] - f[:, :, 1]) > 55) * wm).sum() / max(wm.sum(), 1))
-        if red < .02:
-            kept += 1  # her mouth is already closed here: leave it as drawn
-        else:
-            c0, c1 = (A @ np.array([ck[0], ck[1], 1.0])).astype(int), (A @ np.array([ck[2], ck[3], 1.0])).astype(int)
-            v = f[min(c0[1], c1[1]):max(c0[1], c1[1]) + 1, min(c0[0], c1[0]):max(c0[0], c1[0]) + 1].reshape(-1, 3)
-            gain = np.clip(v.mean(0) / s_mean, .9, 1.1) if len(v) else 1
-            f = erase_mouth(f, A, W, H, v.mean(0) if len(v) else s_mean)
-            sa = cv2.warpAffine(LINE, A, (W, H), flags=cv2.INTER_LINEAR)[:, :, None]
-            f = f * (1 - sa) + cv2.warpAffine(closed * gain, A, (W, H), flags=cv2.INTER_LINEAR) * sa
-        b, g, r = f[:, :, 0], f[:, :, 1], f[:, :, 2]
-        alpha = 1 - np.clip((g - np.maximum(r, b) - 28) / 46, 0, 1)  # key the green
-        f[:, :, 1] = np.minimum(g, np.maximum(r, b) + 6)  # and take the green spill off her edges
-        bgra = np.dstack([np.clip(f, 0, 255), alpha * 255]).astype(np.uint8)
-        ff.stdin.write(cv2.warpAffine(bgra, to_clip[:2], (OUT_W, OUT_H), flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP).tobytes())
+    for o in out[:end]:
+        ff.stdin.write(o.tobytes())
     ff.stdin.close()
     ff.wait()
+    INFO[name] = dict(fps=fps, frames=end, gain=[round(x, 3) for x in gain[:end]],
+                      face=[[round(float(x), 4 if i % 3 < 2 else 2) for i, x in enumerate(M.ravel())] for M in mouth[:end]])
     first_shift = float(np.abs(As[0] @ np.array([503, 428, 1.0]) - S0 @ np.array([503, 428, 1.0])).max() / (W / 972.0))
-    return dict(clip=cid, frames=len(order), fps=round(fps, 2), seconds=round(len(order) / fps, 2), lost=lost,
+    return dict(clip=cid, frames=end, fps=round(fps, 2), seconds=round(end / fps, 2), lost=lost,
                 start_shift_px=round(first_shift, 1), mouth_already_closed=kept)
 
 
 if __name__ == "__main__":
     import os
     os.makedirs(OUT, exist_ok=True)
+    try:
+        INFO.update(json.load(open(f"{OUT}/clips.json")))
+    except FileNotFoundError:
+        pass
     report = {name: build(name, cid) for name, cid in CLIPS.items() if not sys.argv[1:] or name in sys.argv[1:]}
+    json.dump({k: INFO[k] for k in CLIPS if k in INFO}, open(f"{OUT}/clips.json", "w"), separators=(",", ":"))
     print(json.dumps(report, indent=1))

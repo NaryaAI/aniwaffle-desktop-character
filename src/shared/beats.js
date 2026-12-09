@@ -32,6 +32,13 @@ export function cutAt(text, seconds) {
   return text
 }
 
+/** Seconds she takes to say `text` (tags don't count). */
+export function secondsToSay(text) {
+  let n = 0
+  for (const { segment, isWordLike } of segmenter.segment(text.replace(TAGS, ' '))) if (isWordLike) n += beats(segment)
+  return n / BEATS_PER_SECOND
+}
+
 /** The words without Waffle tags (also drops a tag still being written at the end). */
 export const spokenText = (text) => text.replace(TAGS, '').replace(/<[^>]*$|\[[a-z]*$/, '')
 

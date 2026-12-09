@@ -67,6 +67,20 @@ export function waffleTagRules({ stereo = false } = {}) {
   ].join('\n')
 }
 
+/**
+ * What her drawn face and body do with the tags (src/renderer/character.js, src/shared/gestures.js), so she uses them
+ * where they show. Always sent, whatever persona the user wrote.
+ */
+export const ACTING_RULES = [
+  'On screen, your face and body act some of these tags. Use them whenever the feeling is there, so people see you react; most replies have at least one:',
+  '- <happy>: you hop and may pump a fist.',
+  '- <surprised>: your eyes go wide and you start back.',
+  '- [laughing]: your eyes close in a smile and you bounce.',
+  '- <embarrassed>: a shy, eyes-closed smile, leaning a little.',
+  '- <whispering>: you lean in. <shouting>: you grow bigger.',
+  'You also wave when you greet (やっほー, こんにちは) or say goodbye (またね, バイバイ), and lean in with your head tilted when you ask something.',
+].join('\n')
+
 function makeLLM({ provider, apiKey, model, baseURL }) {
   const preset = LLM_PROVIDERS[provider] ?? LLM_PROVIDERS.custom
   model ||= preset.model
@@ -301,7 +315,7 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
     }
   }
 
-  const instructions = `${persona || DEFAULT_PERSONA}\n\n${waffleTagRules({ stereo: aniwaffle.model?.includes('stereo') })}`
+  const instructions = `${persona || DEFAULT_PERSONA}\n\n${waffleTagRules({ stereo: aniwaffle.model?.includes('stereo') })}\n\n${ACTING_RULES}`
   const character = new Character({ instructions, chatCtx }, audio)
   await session.start({ agent: character })
   if (mode !== 'call') session.input.setAudioEnabled(false)

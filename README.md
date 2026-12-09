@@ -16,7 +16,7 @@ npm start
 - **声音 · Aniwaffle**：API key（在 aniwaffle.com/app/keys 创建）、服务器、声音、模型。
 - **大脑 · LLM**：OpenAI、Anthropic、Gemini、xAI、OpenRouter、Groq、DeepSeek、本机 Ollama，或任何 OpenAI 兼容接口。
 - **耳朵 · 语音识别**：Soniox（实时）、OpenAI、Groq，或不用语音只打字。
-- **人设**：默认是说日语的 Lumi；设定本身用英文写，方便调。
+- **人设**：默认是说日语的 Lumi；设定本身用英文写，方便调。不管人设怎么写，后面都会接上 Waffle 标签的用法和「哪些标签在画面上有动作」（`src/main/agent.js` 的 `ACTING_RULES`），让她多用这些标签。
 
 key 用系统钥匙串加密后存在本机（Electron `safeStorage`），界面上只显示「已保存」。
 
@@ -48,7 +48,13 @@ DESKTOP_CHARACTER_LLM_PROVIDER=openai DESKTOP_CHARACTER_LLM_API_KEY=… npm star
   - 其他标签（难过、生气、害怕、叹气、哭等）现在只靠声音演：还没有这些表情的图，有了图再加。
   - 被打断、暂停或说完时马上回到平常的脸；系统开了「减少动态效果」时不做小动作。
 
-  她不说话时会播 Larissa 的动作片段（嘴闭着、背景透明，和立绘对齐）：你开口说话时拢耳朵听或凑近点头（8 秒内不重复），通话接通时挥手，挂断时大幅挥手告别。她一出声，片段马上停，换回立绘。
+  她边说边做 Larissa 的 10 个动作（`src/shared/gestures.js` 按她正在说的那句挑，一个接一个，每个都从站姿开始、回到站姿）：
+  - 打招呼的句子（やっほー、こんにちは、hi 等）挥手，告别的句子（またね、バイバイ、bye 等）大幅挥手。挥手要对上那句话，所以前一个动作最多拖到那句开始后 1 秒；放不下就先站着。
+  - `<surprised>`、`[gasping]`：眨眼、侧头拢耳朵；问句：凑近歪头；说到「わたし / 我 / I」：手放胸口；`<happy>` 或感叹句：握拳。
+  - 其他句子轮流用点头、竖食指、「还有一件事」、比划长短，同一个动作不连着做。
+  - 动作里她的嘴照常跟着声音动，惊讶、闭眼笑这些标签的眼睛也照样出：窗口每一帧按片段里脸的位置（`clips.json`）把嘴和眼睛贴上去。下一个动作先在另一个播放器里准备好再切过去，中间不会闪回立绘。
+
+  她不说话时：你开口说话时拢耳朵听或凑近点头（8 秒内不重复），通话接通时挥手，挂断时大幅挥手告别。系统开了「减少动态效果」时不播动作片段。
 - `src/renderer/settings.*`：设置页。
 
 ## 测试
@@ -71,7 +77,7 @@ python3 scripts/build-lumi.py
 
 同时会生成菜单栏图标和 `build/icon.png`（App 图标）。
 
-`assets/lumi/clips/` 是她的动作片段，从 `docs/lumi-update/pipeline/clips/` 的 P01（听）、P03（点头）、P02（打招呼）、P10（告别）生成：照 Larissa 的 `pipeline_d.py` 跟踪脸、抹掉片段里原来的嘴、贴上底图闭着的嘴、扣掉绿幕，裁到和立绘同一张画布，存成带透明的 VP9。要重新生成，把这几个 mp4 放到 `assets/lumi-source/clips/`（不进仓库，需要 `opencv-python-headless`），然后：
+`assets/lumi/clips/` 是她的动作片段，从 `docs/lumi-update/pipeline/clips/` 的 P01–P10 全部 10 个生成（每个对应哪个动作见 `scripts/build-clips.py` 开头）：照 Larissa 的 `pipeline_d.py` 跟踪脸、抹掉片段里原来的嘴、贴上底图闭着的嘴、扣掉绿幕，裁到和立绘同一张画布，去掉结尾站着不动的部分，存成带透明的 VP9。`clips.json` 记着每一帧脸在片段里的位置和亮度，窗口靠它把嘴和眼睛贴到动着的脸上。要重新生成，把这几个 mp4 放到 `assets/lumi-source/clips/`（不进仓库，需要 `opencv-python-headless`），然后：
 
 ```bash
 python3 scripts/build-clips.py
