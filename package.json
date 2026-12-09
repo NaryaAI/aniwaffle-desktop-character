@@ -8,8 +8,9 @@
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test --test-force-exit --test-concurrency=1 'test/*.test.js'",
-    "dist:mac": "electron-builder --mac --publish never"
+    "test": "node --test --test-force-exit --test-concurrency=1 test/*.test.js test/*.test.cjs",
+    "dist:mac": "electron-builder --mac --publish never",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@livekit/agents": "1.11.1",
@@ -17,11 +18,13 @@
     "@livekit/agents-plugin-openai": "1.11.1",
     "@livekit/agents-plugin-soniox": "1.11.1",
     "@livekit/rtc-node": "1.2.3",
+    "electron-updater": "6.8.9",
     "ws": "^8.18.3"
   },
   "devDependencies": {
     "electron": "45.2.3",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "patch-package": "8.0.1"
   },
   "build": {
     "appId": "ai.narya.lumi",
@@ -49,6 +52,12 @@
           "arch": [
             "arm64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
         }
       ],
       "icon": "build/icon.png",
@@ -63,6 +72,10 @@
     },
     "dmg": {
       "title": "Lumi ${version}"
+    },
+    "publish": {
+      "provider": "generic",
+      "url": "https://storage.googleapis.com/aniwaffle-lumi-releases"
     }
   }
 }

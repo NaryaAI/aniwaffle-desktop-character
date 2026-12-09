@@ -70,7 +70,19 @@ python3 scripts/build-lumi.py
 npm run dist:mac -- -c.mac.notarize=false
 ```
 
-正式版：把 `package.json` 的版本号改好，打 tag `vX.Y.Z` 推上去，`.github/workflows/release.yml` 会签名、公证，并发到 GitHub Releases。仓库需要和 companion-desk 同名的 Actions secrets：`BUILD_CERTIFICATE_BASE64`、`P12_PASSWORD`、`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`。
+正式版：在 main 上 `npm version patch|minor|major`，再 `git push --follow-tags`。tag `vX.Y.Z` 等于 `package.json` 的版本号、并且在 main 上时，`.github/workflows/release.yml` 会签名、公证，把这一版放上更新源，再把 DMG 发到 GitHub Releases。`vX.Y.Z-beta.N` 只发 GitHub 预发布，不上更新源。仓库需要和 companion-desk 同名的 Actions secrets：`BUILD_CERTIFICATE_BASE64`、`P12_PASSWORD`、`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`。
+
+## 自动更新
+
+做法照搬 waffle-vtuber 的 Streamer Assistant（`src/main/updater.cjs` 和 `patches/electron-updater+6.8.9.patch`，经 companion-desk 移植，三边保持一致）：
+
+- 只有安装版会更新：启动 10 秒后检查一次，之后每 6 小时一次，发现新版就在后台下载。
+- 菜单栏 Lumi 的菜单顶上显示版本和更新状态，也可以手动「检查更新」。
+- 下好后选「重启以更新」装上（通话中不可用，挂断后可以），或者退出时自动装。
+
+更新源是公开的 GCS bucket `aniwaffle-lumi-releases`（`https://storage.googleapis.com/aniwaffle-lumi-releases`，写在 `package.json` 的 `build.publish` 里，打进 app）。只有打 tag 的发版能写：GitHub 用 Workload Identity 登录 Google Cloud（provider `github/aniwaffle-lumi`，只认这个仓库的 tag；服务账号 `aniwaffle-lumi-releases@brewly-390102` 只能写这个 bucket），用 `.github/scripts/publish-update-feed.mjs` 上传：带版本号的 ZIP、DMG、blockmap 只传一次、从不覆盖，`latest-mac.yml` 最后更新，而且只会往新版本走。不要手动改 bucket。
+
+测试安装版时可以用 `LUMI_UPDATE_FEED_URL` 换成本地的更新源。
 
 第三方许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 

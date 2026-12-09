@@ -1,8 +1,10 @@
 name: Release macOS app
 
-# A tag vX.Y.Z equal to the package.json version builds an arm64 DMG, signed and notarized with the
-# repository's Apple secrets (same names as companion-desk), and publishes it as a GitHub Release.
-# Manual runs build an unsigned DMG and publish nothing.
+# A tag vX.Y.Z equal to the package.json version, on main, builds an arm64 DMG and ZIP, signed and notarized with the
+# repository's Apple secrets (same names as companion-desk), puts the build on the update feed
+# (gs://aniwaffle-lumi-releases) that installed copies update from, and publishes the DMG as a GitHub Release.
+# vX.Y.Z-beta.N → GitHub pre-release only; the update feed carries stable versions only.
+# Manual runs build unsigned and publish nothing.
 on:
   push:
     tags: ["v*"]
@@ -10,6 +12,11 @@ on:
 
 permissions:
   contents: write
+  id-token: write # Workload Identity login to Google Cloud for the update feed (tag runs only)
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   macos:
@@ -18,6 +25,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v6
         with:
@@ -39,6 +48,7 @@ jobs:
           set -euo pipefail
           version="$(node -p "require('./package.json').version")"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
           if [ "$REF_TYPE" != tag ]; then
             echo "Not a release tag: unsigned test build."
             echo "signed=false" >> "$GITHUB_OUTPUT"
@@ -46,6 +56,11 @@ jobs:
           fi
           if [ "$REF_NAME" != "v$version" ]; then
             echo "Tag $REF_NAME does not match package.json version $version."
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Tag $REF_NAME is not on main. Releases are made from main only."
             exit 1
           fi
           for name in BUILD_CERTIFICATE_BASE64 P12_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
@@ -83,7 +98,15 @@ jobs:
         run: |
           set -euo pipefail
           app=release/mac-arm64/Lumi.app
-          hdiutil verify release/*.dmg
+          shopt -s nullglob
+          dmgs=(release/*.dmg)
+          test "${#dmgs[@]}" -eq 1
+          # Installed copies update from the ZIP listed in latest-mac.yml, at the feed built into the app.
+          zips=(release/*.zip)
+          test "${#zips[@]}" -eq 1
+          test -f release/latest-mac.yml
+          grep -q "url: https://storage.googleapis.com/aniwaffle-lumi-releases" "$app/Contents/Resources/app-update.yml"
+          hdiutil verify "${dmgs[0]}"
           if [ "$SIGNED" = true ]; then
             codesign --verify --deep --strict --verbose=2 "$app"
             xcrun stapler validate "$app"
@@ -100,9 +123,33 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Authenticate to Google Cloud
+        if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/893689587449/locations/global/workloadIdentityPools/github/providers/aniwaffle-lumi
+          service_account: aniwaffle-lumi-releases@brewly-390102.iam.gserviceaccount.com
+
+      - name: Setup gcloud
+        if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
+        uses: google-github-actions/setup-gcloud@v3
+
+      # Before the GitHub Release, so a re-run after a failure there finds the feed already published (identical).
+      - name: Publish update feed
+        if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: node .github/scripts/publish-update-feed.mjs --release-dir release --bucket aniwaffle-lumi-releases --version "$RELEASE_VERSION"
+
       - name: Publish GitHub Release
         if: github.ref_type == 'tag'
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --title "Lumi $TAG" --generate-notes --verify-tag release/*.dmg release/SHA256SUMS.txt
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          flags=(--title "Lumi $TAG" --generate-notes --verify-tag)
+          if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "${flags[@]}" release/*.dmg release/SHA256SUMS.txt

@@ -1,8 +1,10 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, protocol, safeStorage, screen, systemPreferences, Tray } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, protocol, safeStorage, screen, systemPreferences, Tray } from 'electron'
+import electronUpdater from 'electron-updater'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ASR_PROVIDERS, createAgent, DEFAULT_PERSONA, listVoices, LLM_PROVIDERS, WAFFLE_MODELS } from './agent.js'
+import { createUpdater } from './updater.cjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const preload = path.join(root, 'src/preload.cjs')
@@ -207,10 +209,55 @@ function openSettings() {
   settingsWin.loadURL(page('settings'))
 }
 
+// ---------- updates (installed builds only; updater.cjs, from waffle-vtuber, owns checking and downloading) ----------
+// The tray menu shows the version and update state at the top. A downloaded update installs on 「重启以更新」 (greyed
+// out during a call) or when the app quits. LUMI_UPDATE_FEED_URL overrides the feed built into the app
+// (package.json build.publish), for testing an installed copy against a local feed.
+
+let updater
+function startUpdater() {
+  updater = createUpdater({
+    autoUpdater: electronUpdater.autoUpdater, enabled: app.isPackaged, feedUrl: process.env.LUMI_UPDATE_FEED_URL || undefined,
+    autoInstallOnAppQuit: true, isLive: () => mode === 'call', onLog: (m) => console.info('update: ' + m),
+    onStatus: (s) => {
+      tray?.setToolTip(s.state === 'ready' ? `Lumi · ${s.version} 已下载，重启即可更新` : 'Lumi')
+      updateTray()
+    },
+  })
+  updater.start()
+}
+
+function updateItems() {
+  if (!updater) return []
+  const s = updater.status
+  const line = {
+    checking: '正在检查更新…', available: `发现 ${s.version}`,
+    downloading: `正在下载 ${s.version}` + (s.progress == null ? '…' : `（${Math.round(s.progress * 100)}%）`),
+    ready: s.detail ? '重启没有成功，请再试一次' : `${s.version} 已下载`, current: '已是最新',
+    error: s.version ? `${s.version} 下载失败，稍后自动重试` : '检查更新失败',
+    unsupported: app.isPackaged ? '这份安装不能自动更新' : '开发版不自动更新',
+  }[s.state]
+  return [
+    ...(s.state === 'ready' ? [{ label: `重启以更新到 ${s.version}` + (mode === 'call' ? '（挂断后可用）' : ''), enabled: s.canInstallNow, click: () => updater.installNow() }] : []),
+    { label: `版本 ${app.getVersion()}` + (line ? ` · ${line}` : ''), enabled: false },
+    ...(['idle', 'current', 'error'].includes(s.state) ? [{ label: '检查更新', click: checkNow }] : []),
+    { type: 'separator' },
+  ]
+}
+
+// A check the user asked for answers in a dialog; background checks stay silent.
+async function checkNow() {
+  const s = await updater.check('interactive')
+  const found = ['发现新版本 ' + s.version, '正在后台下载。下好后在菜单栏 Lumi 的菜单里选「重启以更新」。']
+  const say = { current: ['已经是最新版本', '当前版本 ' + app.getVersion() + '。'], error: ['检查更新失败', '请检查网络，稍后再试。'], available: found, downloading: found }[s.state]
+  if (say) dialog.showMessageBox({ type: 'info', message: say[0], detail: say[1], buttons: ['好'] })
+}
+
 function updateTray() {
   if (!tray) return
   const visible = win?.isVisible()
   tray.setContextMenu(Menu.buildFromTemplate([
+    ...updateItems(),
     { label: visible ? '隐藏 Lumi' : '显示 Lumi', click: () => (visible ? win?.hide() : win ? win.showInactive() : createCharacter()) },
     { type: 'separator' },
     { label: '按住说话', type: 'radio', checked: mode === 'ptt', click: () => setMode('ptt') },
@@ -235,6 +282,7 @@ app.whenReady().then(() => {
   win.on('show', updateTray)
   win.on('hide', updateTray)
   restartAgent()
+  startUpdater()
 })
 
 app.on('second-instance', () => win?.showInactive())
