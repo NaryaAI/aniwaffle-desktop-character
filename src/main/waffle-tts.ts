@@ -3,7 +3,12 @@
 // whose Waffle tags are closed is flushed so it is spoken right away.
 import { APIConnectionError, APIStatusError, AudioByteStream, shortuuid, tts, type APIConnectOptions } from '@livekit/agents'
 import type { AudioFrame } from '@livekit/rtc-node'
+import { createRequire } from 'node:module'
 import WebSocket from 'ws'
+
+const { name, version } = createRequire(import.meta.url)('../../package.json') as { name: string; version: string }
+/** Sent with every Aniwaffle request, so the service can tell this app's traffic, and its versions, apart. */
+export const USER_AGENT = `${name}/${version}`
 
 const RATE = 48000 // always pcm_48000 (best quality Waffle serves)
 const FRAME = RATE / 50 // 20 ms frames: short lookahead before the first audio
@@ -135,7 +140,8 @@ async function publish(put: (audio: tts.SynthesizedAudio) => void, signal: Abort
   if (last && !signal.aborted) put({ requestId, segmentId: requestId, frame: last, final: true })
 }
 
-const connect = (config: WaffleConfig) => new WebSocket(config.url, { headers: { Authorization: `Bearer ${config.apiKey}` } })
+const connect = (config: WaffleConfig) =>
+  new WebSocket(config.url, { headers: { Authorization: `Bearer ${config.apiKey}`, 'User-Agent': USER_AGENT } })
 
 /** One Waffle request on `ws`. Resolves when the server finishes, or quietly when `signal` aborts. */
 async function speak(ws: WebSocket, config: WaffleConfig, texts: AsyncIterable<Text> | Iterable<Text>, signal: AbortSignal, onFrame: (frame: AudioFrame) => void) {
