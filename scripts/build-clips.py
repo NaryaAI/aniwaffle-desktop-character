@@ -72,16 +72,46 @@ STILL = cv2.resize(cv2.imread(f"{SRC}/art/neutral.png", cv2.IMREAD_UNCHANGED), (
                    interpolation=cv2.INTER_AREA)
 
 
-def colour_lut(first):
-    """The video model draws her about 7-15% darker than the stills, so every gesture would dim her. Per channel,
-    map the clip's first frame (her rest pose, on the stills' canvas) onto neutral's colours over the pixels both
-    cover (the stills' alpha tops out at 254), and use that mapping for every frame. The mapping is a smooth curve
-    through 9 matched percentiles: matching every level made it steep in the dark navy of her collar and skirt, where
-    it blew the video's faint noise up into green and purple blotches."""
+def colour_map(first):
+    """The video model draws her about 7-15% darker than the stills, and her hair more lavender, so every gesture
+    would change her colours. Map the clip's first frame (her rest pose, on the stills' canvas) onto neutral's colours
+    and use that mapping for every frame. Two steps, both baked into the clip:
+    - Per channel, a smooth curve through 9 matched percentiles of the pixels both cover (the stills' alpha tops out
+      at 254): her overall light. Matching every level made it steep in the dark navy of her collar and skirt, where
+      it blew the video's faint noise up into green and purple blotches.
+    - By colour, what is still off where the two line up (flat areas of both, away from lines): her hair, skin and
+      clothes each get their own shift. A per-channel curve can't do that, and left her hair about 9 levels short of
+      the still's blue. The shifts sit in a 3D table (one step per 8 levels) smoothed over about 12 levels, so nearby
+      colours shift alike, and colours seen on few pixels shift little."""
     both = (first[:, :, 3] >= 250) & (STILL[:, :, 3] >= 250)
     q = np.linspace(2, 98, 9)
-    return [np.clip(np.interp(np.arange(256), np.percentile(first[:, :, k][both], q), np.percentile(STILL[:, :, k][both], q)),
-                    0, 255).astype(np.uint8) for k in range(3)]
+    curves = [np.interp(np.arange(256), np.percentile(first[:, :, k][both], q), np.percentile(STILL[:, :, k][both], q))
+              for k in range(3)]
+    curve = lambda img: np.dstack([curves[k][img[:, :, k]] for k in range(3)])
+    grey = lambda img: cv2.cvtColor(np.clip(img, 0, 255).astype(np.uint8), cv2.COLOR_BGR2GRAY)
+    flat = lambda img: cv2.magnitude(cv2.Sobel(grey(img), cv2.CV_32F, 1, 0), cv2.Sobel(grey(img), cv2.CV_32F, 0, 1)) < 40
+    c0, still = curve(first), STILL[:, :, :3].astype(np.float64)
+    pair = cv2.erode((both & flat(c0) & flat(still)).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    n = 256 // 8 + 1  # table nodes per channel, at 0, 8, ..., 256
+    at = tuple(np.round(c0[pair] / 8).astype(int).T)
+    shift, count = np.zeros((n, n, n, 3)), np.zeros((n, n, n))
+    np.add.at(shift, at, still[pair] - c0[pair])
+    np.add.at(count, at, 1)
+    kernel = np.exp(-np.arange(-4, 5) ** 2 / (2 * 1.5 ** 2))
+    for axis in range(3):
+        shift, count = (np.apply_along_axis(lambda v: np.convolve(v, kernel, "same"), axis, t) for t in (shift, count))
+    table = shift / (count + 30)[..., None]
+
+    def apply(frame):
+        c = curve(frame)
+        x = np.clip(c / 8, 0, n - 1 - 1e-6)
+        i, f = np.floor(x).astype(int), x - np.floor(x)
+        for corner in np.ndindex(2, 2, 2):  # trilinear lookup in the table
+            w = np.prod([f[..., k] if corner[k] else 1 - f[..., k] for k in range(3)], axis=0)
+            c += w[..., None] * table[i[..., 0] + corner[0], i[..., 1] + corner[1], i[..., 2] + corner[2]]
+        frame[:, :, :3] = np.clip(np.round(c), 0, 255).astype(np.uint8)
+
+    return apply
 
 
 def erase_mouth(fr, A, W, H, around):
@@ -199,10 +229,9 @@ def build(name, cid):
     peak = int(np.argmax(rest))
     settled = next(i for i in range(peak, len(rest)) if rest[i:].max() <= 4)
     end = len(out) if name in ORDER else min(len(out), settled + 3)
-    luts = colour_lut(out[0])
+    recolour = colour_map(out[0])
     for o in out[:end]:
-        for k in range(3):
-            o[:, :, k] = luts[k][o[:, :, k]]
+        recolour(o)
     dst = f"{OUT}/{name}.webm"
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{OUT_W}x{OUT_H}", "-r", str(fps),
                            "-i", "-", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "32", "-row-mt", "1", "-an", dst],
