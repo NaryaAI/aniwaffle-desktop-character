@@ -10,7 +10,7 @@ import { ReadableStream, type ReadableStreamDefaultController } from 'node:strea
 import { cutAt } from '../shared/beats.ts'
 import { translator, type Translate } from '../shared/i18n.ts'
 import type { AniwaffleSettings, AsrSettings, FromPage, LlmProvider, LlmSettings, Mode, SendToPage, Voice } from '../shared/ipc.ts'
-import { WaffleTTS } from './waffle-tts.ts'
+import { USER_AGENT, WaffleTTS } from './waffle-tts.ts'
 
 /** What a session runs with: the settings, with the keys. */
 export interface AgentConfig {
@@ -433,7 +433,9 @@ export async function createAgent(
 
 /** Voices this Aniwaffle key can use: [{ id, name }]. */
 export async function listVoices({ baseUrl = 'https://aniwaffle.com', apiKey }: { baseUrl?: string; apiKey: string }): Promise<Voice[]> {
-  const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/v1/voices`, { headers: { Authorization: `Bearer ${apiKey}` } })
+  const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/v1/voices`, {
+    headers: { Authorization: `Bearer ${apiKey}`, 'User-Agent': USER_AGENT },
+  })
   if (res.status === 401) throw Object.assign(new Error('Aniwaffle key is invalid'), { key: 'error.awKeyInvalid' })
   if (!res.ok) throw new Error(`Aniwaffle ${res.status}`)
   const { voices } = (await res.json()) as { voices: Voice[] }

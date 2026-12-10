@@ -43,11 +43,15 @@ test('flushes each sentence as the filtered LLM text arrives', async () => {
   const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
   await new Promise((resolve) => server.once('listening', resolve))
   const events: string[] = []
-  server.on('connection', (ws) => ws.on('message', (data) => {
-    const event = JSON.parse(String(data))
-    events.push(event.event === 'text' ? event.text : event.event)
-    if (event.event === 'stop') ws.send('{"event":"finish"}')
-  }))
+  let userAgent: string | undefined
+  server.on('connection', (ws, req) => {
+    userAgent = req.headers['user-agent']
+    ws.on('message', (data) => {
+      const event = JSON.parse(String(data))
+      events.push(event.event === 'text' ? event.text : event.event)
+      if (event.event === 'stop') ws.send('{"event":"finish"}')
+    })
+  })
   // What the session hands the TTS: LLM deltas after LiveKit's default text transforms.
   const { applyTextTransforms } = await import(new URL('./voice/transcription/text_transforms.js', import.meta.resolve('@livekit/agents')).href)
   const reply = '<happy>やっほー！</happy>今日はね、すっごくいい天気なんだよ。えっ！？ほんと？'
@@ -62,4 +66,5 @@ test('flushes each sentence as the filtered LLM text arrives', async () => {
   server.close()
   const said = events.slice(1).join('').split('flush')
   assert.deepEqual(said, ['<happy>やっほー！</happy>', '今日はね、すっごくいい天気なんだよ。', 'えっ！？', 'ほんと？', 'stop'])
+  assert.match(userAgent ?? '', /^aniwaffle-desktop-character\/\d+\.\d+\.\d+/)
 })
