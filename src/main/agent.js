@@ -7,6 +7,7 @@ import * as soniox from '@livekit/agents-plugin-soniox'
 import { AudioFrame, AudioResampler } from '@livekit/rtc-node'
 import { cutAt } from '../shared/beats.js'
 import { WaffleTTS } from './waffle-tts.js'
+import { translator } from '../shared/i18n.js'
 
 // TextOutput is not in the package's public exports. Loaded by URL, it is the same module
 // instance the framework uses inside.
@@ -261,17 +262,17 @@ class Character extends voice.Agent {
   }
 }
 
-const describe = (ev) => {
+const describe = (ev, t) => {
   const error = ev.error?.error ?? ev.error
-  const where = { stt: 'Speech recognition', llm: 'LLM', tts: 'Aniwaffle' }[String(ev.error?.type ?? '').split('_')[0]] ?? ''
-  return `${where ? `${where}: ` : ''}${error?.message ?? String(error)}`
+  const where = ['stt', 'llm', 'tts'].find((w) => String(ev.error?.type ?? '').split('_')[0] === w)
+  return `${where ? `${t(`where.${where}`)}: ` : ''}${error?.message ?? String(error)}`
 }
 
 /**
  * Start a session. `mode` is 'ptt' (the user holds a key to talk; typing always works) or
  * 'call' (hands-free: the framework decides when the user is done and lets them cut in).
  */
-export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', chatCtx }, send, onClose) {
+export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', chatCtx, t = translator('en') }, send, onClose) {
   const input = new IpcAudioInput()
   const text = new IpcTextOutput(send)
   const audio = new IpcAudioOutput(send, text)
@@ -303,9 +304,9 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
     send('user:state', ev.newState)
   })
   session.on(Ev.UserInputTranscribed, (ev) => send('user:text', { text: ev.transcript, final: ev.isFinal }))
-  session.on(Ev.Error, (ev) => send('agent:error', describe(ev)))
+  session.on(Ev.Error, (ev) => send('agent:error', describe(ev, t)))
   let closing = false
-  session.on(Ev.Close, (ev) => { if (!closing) onClose?.(ev.error ? describe(ev) : ev.reason) })
+  session.on(Ev.Close, (ev) => { if (!closing) onClose?.(ev.error ? describe(ev, t) : ev.reason) })
 
   // A closed session throws; show it instead of crashing the main process.
   const guard = (action) => {
@@ -375,7 +376,8 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
 /** Voices this Aniwaffle key can use: [{ id, name }]. */
 export async function listVoices({ baseUrl = 'https://aniwaffle.com', apiKey }) {
   const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/v1/voices`, { headers: { Authorization: `Bearer ${apiKey}` } })
-  if (!res.ok) throw new Error(res.status === 401 ? 'Aniwaffle key is invalid' : `Aniwaffle ${res.status}`)
+  if (res.status === 401) throw Object.assign(new Error('Aniwaffle key is invalid'), { key: 'error.awKeyInvalid' })
+  if (!res.ok) throw new Error(`Aniwaffle ${res.status}`)
   const { voices } = await res.json()
   return voices.map(({ id, name }) => ({ id, name }))
 }

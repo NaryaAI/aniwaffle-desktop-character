@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 const SEND = ['ready', 'mic', 'ptt', 'say', 'typing', 'played', 'spoken', 'mode', 'open-settings', 'drag-start', 'drag', 'pass']
-const INVOKE = ['mic-access', 'settings:get', 'settings:save', 'voices:list']
+const INVOKE = ['mic-access', 'settings:get', 'settings:save', 'voices:list', 'language:set']
 const ON = ['status', 'audio:frame', 'audio:flush', 'audio:clear', 'audio:pause', 'audio:resume', 'agent:text', 'agent:flush', 'agent:state', 'agent:error', 'user:state', 'user:text', 'ptt:toggle']
 
 contextBridge.exposeInMainWorld('api', {

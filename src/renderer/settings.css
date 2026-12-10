@@ -45,3 +45,7 @@ footer {
 #save { border: 0; border-radius: 999px; background: var(--blue); color: white; padding: 9px 22px; font: inherit; cursor: pointer; }
 #save:disabled { opacity: .6; cursor: default; }
 [hidden] { display: none !important; }
+/* EN | 日本語: the app's language, switched at once (no Save needed) */
+#lang { margin-left: auto; align-self: flex-start; display: flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: white; flex: none; }
+#lang button { border: 0; background: none; color: var(--muted); padding: 4px 11px; border-radius: 999px; font: inherit; font-size: 12px; cursor: pointer; }
+#lang button[aria-checked="true"] { background: var(--blue); color: white; }

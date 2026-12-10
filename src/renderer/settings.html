@@ -8,84 +8,85 @@
   <script type="module" src="settings.js"></script>
 </head>
 <body>
-  <div id="titlebar">Settings</div>
+  <div id="titlebar" data-t="settings">Settings</div>
   <form id="form" autocomplete="off">
     <header>
       <img src="../../assets/lumi/tray@2x.png" alt="">
       <div>
         <h1>Lumi</h1>
-        <p>Your keys stay on this computer, readable only by your account. Lumi connects only to Aniwaffle and the services you choose here.</p>
+        <p data-t="settings.intro">Your keys stay on this computer, readable only by your account. Lumi connects only to Aniwaffle and the services you choose here.</p>
       </div>
+      <div id="lang" role="radiogroup" data-t-label="settings.language" aria-label="Language"></div>
     </header>
 
     <section>
-      <h2>Voice · Aniwaffle</h2>
-      <label>API key
+      <h2 data-t="sec.voice">Voice · Aniwaffle</h2>
+      <label><span data-t="apiKey">API key</span>
         <input id="aw-key" type="password" spellcheck="false">
-        <small>Create one at <span class="mono">aniwaffle.com/app/keys</span>.</small>
+        <small><span data-t="aw.keyHelp">Create one at</span> <span class="mono">aniwaffle.com/app/keys</span></small>
       </label>
-      <label>Server
+      <label><span data-t="aw.server">Server</span>
         <select id="aw-base">
           <option value="https://aniwaffle.com">aniwaffle.com</option>
-          <option value="https://jp.aniwaffle.com">jp.aniwaffle.com (faster in Japan)</option>
+          <option value="https://jp.aniwaffle.com" data-t="aw.serverJp">jp.aniwaffle.com (faster in Japan)</option>
         </select>
       </label>
       <div class="row">
-        <label>Voice
+        <label><span data-t="aw.voice">Voice</span>
           <select id="aw-voice"></select>
           <small id="aw-voice-note"></small>
         </label>
-        <label>Model
+        <label><span data-t="model">Model</span>
           <select id="aw-model"></select>
         </label>
       </div>
     </section>
 
     <section>
-      <h2>Brain · LLM</h2>
-      <label>Service
+      <h2 data-t="sec.llm">Brain · LLM</h2>
+      <label><span data-t="service">Service</span>
         <select id="llm-provider"></select>
       </label>
-      <label id="llm-key-row">API key
+      <label id="llm-key-row"><span data-t="apiKey">API key</span>
         <input id="llm-key" type="password" spellcheck="false">
       </label>
-      <label>Model
+      <label><span data-t="model">Model</span>
         <input id="llm-model" type="text" spellcheck="false">
       </label>
-      <label id="llm-base-row">API base URL
+      <label id="llm-base-row"><span data-t="llm.base">API base URL</span>
         <input id="llm-base" type="url" spellcheck="false">
       </label>
     </section>
 
     <section>
-      <h2>Ears · Speech recognition</h2>
-      <label>Service
+      <h2 data-t="sec.asr">Ears · Speech recognition</h2>
+      <label><span data-t="service">Service</span>
         <select id="asr-provider"></select>
       </label>
-      <label id="asr-key-row">API key
+      <label id="asr-key-row"><span data-t="apiKey">API key</span>
         <input id="asr-key" type="password" spellcheck="false">
       </label>
-      <label>Language you speak
+      <label><span data-t="asr.language">Language you speak</span>
         <select id="asr-language">
-          <option value="">Auto (Japanese, Chinese, English)</option>
-          <option value="ja">Japanese</option>
-          <option value="zh">Chinese</option>
-          <option value="en">English</option>
+          <option value="" data-t="asr.auto">Auto (Japanese, Chinese, English)</option>
+          <option value="ja" data-t="lang.ja">Japanese</option>
+          <option value="zh" data-t="lang.zh">Chinese</option>
+          <option value="en" data-t="lang.en">English</option>
         </select>
       </label>
     </section>
 
     <section>
-      <h2>Persona</h2>
-      <label>Who Lumi is (the system prompt sent to the LLM)
+      <h2 data-t="sec.persona">Persona</h2>
+      <label><span data-t="persona.label">Who Lumi is (the system prompt sent to the LLM)</span>
         <textarea id="persona" rows="6" spellcheck="false"></textarea>
       </label>
-      <button id="persona-reset" type="button" class="link">Restore default</button>
+      <button id="persona-reset" type="button" class="link" data-t="persona.reset">Restore default</button>
     </section>
 
     <footer>
       <span id="result" role="status"></span>
-      <button id="save" type="submit">Save</button>
+      <button id="save" type="submit" data-t="save">Save</button>
     </footer>
   </form>
 </body>

@@ -1,11 +1,12 @@
 import { actingAt, cutAt, reachedIn, secondsToSay, spokenText } from '../shared/beats.js'
 import { gestureFor, pickGesture, sentences, WAVES } from '../shared/gestures.js'
+import { translatePage, translator } from '../shared/i18n.js'
 
 const api = window.api
 const $ = (id) => document.getElementById(id)
 const stage = $('stage')
-let status = { missing: [], hasAsr: false, mode: 'ptt', ready: false }
-const NO_ASR = 'To talk, choose a speech recognition service and add its key in Settings'
+let status = { missing: [], hasAsr: false, mode: 'ptt', ready: false, lang: 'en' }
+let t = translator('en') // the app's language comes with each status (Settings: EN | 日本語)
 const newReply = () => ({ raw: '', from: null, cut: false, done: false, doneAt: 0, told: 0, ended: false, waved: new Set() })
 let reply = newReply() // the reply being spoken; told/ended: see tell(); waved: sentences she waved for
 
@@ -426,7 +427,7 @@ api.on('agent:state', (state) => {
 })
 api.on('user:state', (state) => { if (state === 'speaking') listen() })
 api.on('user:text', ({ text }) => {
-  $('heard').textContent = text ? `You: ${text}` : ''
+  $('heard').textContent = text ? t('you', { text }) : ''
   if (text) showBubble()
 })
 api.on('agent:error', (message) => {
@@ -442,11 +443,14 @@ api.on('status', (next) => {
   if (statusSeen && next.mode !== status.mode) playClip(next.mode === 'call' ? 'hello' : 'bye')
   statusSeen = true
   status = next
+  t = translator(status.lang)
+  translatePage(t, status.lang)
   stage.classList.toggle('call', status.mode === 'call')
   $('call').disabled = !status.hasAsr
-  $('call').title = status.mode === 'call' ? 'Hang up' : 'Start a call: hands-free, interrupt her anytime'
-  $('call').ariaLabel = status.mode === 'call' ? 'Hang up' : 'Start a call'
-  const text = status.missing.length ? `Still needed: ${status.missing.join(', ')}` : status.error ? `Couldn’t start: ${status.error}` : ''
+  $('call').title = status.mode === 'call' ? t('call.end') : t('call.start')
+  $('call').ariaLabel = status.mode === 'call' ? t('call.end') : t('call.startShort')
+  const text = status.missing.length ? t('stillNeeded', { items: status.missing.map((k) => t(k)).join(t('list.sep')) })
+    : status.error ? t('couldntStart', { error: status.error }) : ''
   $('notice-text').textContent = text
   notice.classList.toggle('shown', Boolean(text))
   if (status.mode === 'call') openMic().then(() => { sending = status.mode === 'call' }, micFailed) // shares an open mic
@@ -475,7 +479,7 @@ function openMic() {
 }
 
 async function startMic() {
-  if (!(await api.invoke('mic-access'))) throw new Error('No microphone access: turn on Lumi in System Settings › Privacy & Security › Microphone')
+  if (!(await api.invoke('mic-access'))) throw new Error(t('micDenied'))
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
   })
@@ -533,7 +537,7 @@ function pttUp() {
 
 function noAsr() {
   if (talking()) return // the bubble is her subtitles now
-  setSay(NO_ASR, { error: true })
+  setSay(t('noAsr'), { error: true })
   showBubble(5000)
 }
 
@@ -574,7 +578,7 @@ $('bar').addEventListener('submit', (e) => {
   const text = $('text').value.trim()
   if (!text) return
   $('text').value = ''
-  $('heard').textContent = `You: ${text}`
+  $('heard').textContent = t('you', { text })
   api.send('say', text)
 })
 $('text').addEventListener('focus', refresh)
@@ -608,9 +612,8 @@ function refresh() {
   if (active) stage.classList.add('active')
   else leaveTimer = setTimeout(() => stage.classList.remove('active'), 1200)
   stage.classList.toggle('talking', held)
-  $('text').placeholder = held ? (latched ? 'Listening… ⌥⇧Space to send' : 'Listening… let go to send')
-    : status.mode === 'call' ? 'In a call: just talk, or type'
-      : status.hasAsr ? 'Type, or hold Space to talk' : 'Type to Lumi…'
+  $('text').placeholder = t(held ? (latched ? 'bar.latched' : 'bar.holding')
+    : status.mode === 'call' ? 'bar.call' : status.hasAsr ? 'bar.idle' : 'bar.noAsr')
 }
 
 let passing = null
