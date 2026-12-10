@@ -1,118 +1,231 @@
-# Lumi 桌面角色
+# Lumi desktop character
 
-Aniwaffle 的看板娘 Lumi 住在桌面右下角，可以打字或说话和她聊天。她的声音用 Aniwaffle（Waffle TTS），LLM 和语音识别由用户自己选、自己填 key。整个 app 跑在用户电脑上，只连 Aniwaffle 和用户填了 key 的服务。
+Lumi, Aniwaffle's mascot, lives in the bottom-right corner of your screen. You can type to her or talk to her. Her voice
+is Aniwaffle's Waffle TTS; the LLM and the speech recognition are services you pick and pay for with your own keys. The
+whole app runs on your computer. It connects only to Aniwaffle, the services you add keys for, and (installed copies)
+Aniwaffle's update feed on storage.googleapis.com.
 
-<img src="docs/lumi-speaking.png" width="240" alt="Lumi 在桌面上说话，上方是字幕"> <img src="docs/settings.png" width="320" alt="设置页">
+macOS on Apple Silicon for now.
 
-## 运行
+<img src="docs/lumi-speaking.png" width="240" alt="Lumi on the desktop, answering in a speech bubble"> <img src="docs/settings.png" width="320" alt="The Settings window">
+
+## Run it
 
 ```bash
 npm install
 npm start
 ```
 
-第一次打开会提示还差什么，点「Open Settings」填：
+On first launch Lumi tells you what's missing; click "Open Settings" and fill in:
 
-- **声音 · Aniwaffle**：API key（在 aniwaffle.com/app/keys 创建）、服务器、声音、模型。
-- **大脑 · LLM**：OpenAI、Anthropic、Gemini、xAI、OpenRouter、Groq、DeepSeek、本机 Ollama，或任何 OpenAI 兼容接口。
-- **耳朵 · 语音识别**：Soniox（实时）、OpenAI、Groq，或不用语音只打字。
-- **人设**：默认是说日语的 Lumi；设定本身用英文写，方便调。不管人设怎么写，后面都会接上 Waffle 标签的用法和「哪些标签在画面上有动作」（`src/main/agent.js` 的 `ACTING_RULES`），让她多用这些标签。
+- **Voice · Aniwaffle:** an API key (create one at aniwaffle.com/app/keys), the server, a voice and a model. The voice
+  list appears once the key works.
+- **Brain · LLM:** OpenAI, Anthropic, Google Gemini, xAI, OpenRouter, Groq, DeepSeek, Ollama on your own computer, or
+  any other OpenAI-compatible API.
+- **Ears · Speech recognition:** Soniox, OpenAI or Groq, or none (typing only).
+- **Persona:** by default Lumi answers in short, casual spoken Japanese, whatever language you use. The persona is
+  written in English so it's easy to edit. Whatever you write, Lumi also gets the rules for Waffle's emotion tags and a
+  list of the tags she can act out on screen (`ACTING_RULES` in `src/main/agent.js`), so she uses them.
 
-key 存在本机 App 数据目录的 `settings.json` 里（只有当前用户能读），不用系统钥匙串，所以不会弹钥匙串授权框；界面上只显示「Saved」。
+Keys are saved in `settings.json` in the app's data folder, readable only by your macOS account. Lumi doesn't use the
+keychain, so macOS never asks for keychain access. Settings only ever shows a saved key as "Saved".
 
-界面语言：设置页右上角 EN | 日本語 切换，马上生效（Lumi 的输入栏和菜单栏菜单一起换），存在同一个 `settings.json` 里；第一次按 Mac 的首选语言（日语 → 日本語，其他 → EN）。文字都在 `src/shared/i18n.js`，两种语言的 key 必须一一对应（`test/i18n.test.js` 会查）。这只是界面语言；Lumi 说什么语言由人设决定。
+The app speaks English or Japanese: the EN | 日本語 switch at the top right of Settings changes Settings, Lumi's input
+bar and the menu bar menu at once. The choice is saved in the same `settings.json`; on first launch it follows your
+Mac's preferred language (Japanese → 日本語, anything else → EN). All the text is in `src/shared/i18n.js`, with the
+same keys in both languages (`test/i18n.test.js` checks). This is only the app's language: what Lumi speaks is up to
+her persona.
 
-用法：
+### Using Lumi
 
-- 鼠标移到 Lumi 身上会出现输入栏；点她一下也能直接打字。拖动她可以换位置，透明的地方点得穿。
-- 输入框是空的时候按住空格说话，松开发送（框里有字时空格就是打空格；没有麦克风按钮）。在别的 App 里按 ⌥⇧空格（Option+Shift+空格）开始说，再按一下发送（Electron 的全局快捷键只知道按下、不知道松开；60 秒没再按会自动发送）。
-  用 OpenAI、Groq 或自定义服务时，按住期间的声音（16 kHz）在松开时一次性送去识别，识别出的字像打字一样显示在「You:」后面，再交给她回复（LiveKit 的手动轮次会丢掉松开之后才到的识别结果，而这些服务要听到停顿才出字，所以不能走 LiveKit 的那条路）；按下时先连上识别服务，Groq 松开后约 0.9 秒出字。Soniox 是边说边出字，仍走 LiveKit。
-- 电话按钮是通话模式：免提，她说话时你开口就能打断她。用 Soniox 时，要听出你说了字才算打断，咳嗽、键盘声、她自己从音箱传回来的声音都不会打断她；Soniox（`stt-rt-v6`）还会边播边收到她正在说的话，用来把她的回声和你的声音分开。OpenAI、Groq 和自定义服务要等你说完才出字，所以还是有声音就打断，开外放时建议戴耳机。
-- 菜单栏图标（圆形的 Lumi 头像）的菜单只有三项：隐藏 / 显示 Lumi、设置、退出。通话从她输入栏上的电话按钮开始。
+- Move the mouse over Lumi and her input bar appears; click her to start typing. Drag her to move her. Clicks on the
+  transparent parts of the window go through to whatever is behind it.
+- **Talk:** click her, then hold Space while the input box is empty, and let go to send. (Lumi's window doesn't take
+  the keyboard until you click it.) (With text in the box, Space types a space.
+  There is no mic button.) From any other app, press ⌥⇧Space (Option+Shift+Space) to start talking and press it again
+  to send. Electron's global shortcuts only see the key going down, not up, so this one can't be held; if you don't
+  press it again, it sends after 60 seconds.
+  - With OpenAI or Groq, the audio you held (16 kHz) is sent for recognition in one piece when you
+    let go. The text shows as "You: …", just like typed text, and goes to Lumi the same way. These services only
+    return text once they hear a pause, and LiveKit's push-to-talk turn drops text that arrives after you let go, so
+    this doesn't go through LiveKit. Pressing the key opens the connection to the service, so with Groq the text is
+    there about 0.9 s after you let go.
+  - Soniox returns words while you talk, so it goes through LiveKit as usual.
+- **Call:** the phone button starts hands-free mode. Talk whenever you like; talking while she speaks cuts her off.
+  The exception is the first 3 seconds she speaks after a call starts: LiveKit is warming up its echo cancellation and
+  ignores your voice.
+  - With Soniox, only words cut her off: a cough, typing, or her own voice coming back through your speakers doesn't.
+    Soniox (`stt-rt-v6`) is also told the words she is saying as they play, to tell her echo apart from you.
+  - OpenAI and Groq only return text after you stop, so any sound cuts her off. Use headphones if
+    your speakers are on.
+- **Menu bar:** the round Lumi icon has three items: Hide / Show Lumi, Settings…, Quit Lumi.
 
-开发时可以不进设置页，用环境变量：
+### Development without Settings
+
+Settings only offers the aniwaffle.com and jp.aniwaffle.com servers, so a dev key goes in environment variables.
+They stand in for Settings, but only while Settings has no key for that part:
 
 ```bash
 ANIWAFFLE_API_KEY=… ANIWAFFLE_URL=https://dev.aniwaffle.com \
 DESKTOP_CHARACTER_LLM_PROVIDER=openai DESKTOP_CHARACTER_LLM_API_KEY=… npm start
 ```
 
-## 结构
+- `ANIWAFFLE_URL` is the Aniwaffle server for `ANIWAFFLE_API_KEY` (a dev key needs dev.aniwaffle.com).
+- `DESKTOP_CHARACTER_LLM_PROVIDER` is a provider id from `LLM_PROVIDERS` in `src/main/agent.js` (`openai`,
+  `anthropic`, `openrouter`, `ollama`, `custom`…). `DESKTOP_CHARACTER_LLM_MODEL` is optional except for `openrouter`,
+  `ollama` and `custom`; `DESKTOP_CHARACTER_LLM_BASE_URL` is used only by those three.
+- There is no environment variable for speech recognition: without a key in Settings you can only type, and the call
+  button stays off.
+- `DESKTOP_CHARACTER_LOG_LEVEL` sets LiveKit's log level (default `warn`).
+- `npm start` and an installed Lumi share `~/Library/Application Support/Lumi/settings.json` and allow only one copy
+  at a time: quit the installed Lumi first, or `npm start` exits right away. Keys saved in Settings, by either copy,
+  switch off the matching environment variables.
 
-- `src/main/agent.js`：语音对话。用 LiveKit Agents JS 的 `AgentSession`，直接跑在 Electron 主进程里，不连任何 LiveKit 服务器。麦克风和播放通过 IPC 接到窗口；打断、轮次、VAD 都由框架处理。被打断时，只把她实际念到的部分记进对话历史，下一次请求 LLM 能看到。
-- `src/main/waffle-tts.js`：Aniwaffle 的流式 TTS 插件（`/v1/tts/stream`），按句子 flush，会预先连好下一条 WebSocket。
-- `src/shared/beats.js`：按 Waffle 的语速估算她念到了哪里（假名 1 拍、汉字 2 拍，约每秒 5.5 拍）。字幕按这个速度出字，打断时按这个位置截断；表情也按这个位置看她正说到哪个 Waffle 标签。
-- `src/renderer/character.*`：角色窗口。透明、置顶、点得穿；嘴型按音量在闭、半开、大开之间切换，会眨眼。她说到回复里的 Waffle 标签时会换表情、做小动作，嘴照常跟着声音：
-  - `<surprised>`：睁大眼，往后一缩；同时在 `<shouting>` 里：眼睛变成白色圆眼（搞笑式吓一跳）。
-  - `[gasping]`：白色圆眼，往后一缩（0.7 秒）。
-  - `[laughing]`：用力眯眼笑、脸红，弹两下（0.9 秒）。
-  - `<happy>`：弹一下；这句以「！」结尾时眼睛变成星星。
-  - `<embarrassed>`：眯眼笑，身体歪一点。
-  - `<whispering>`：往前凑一点；`<shouting>`：身体放大一点。
-  - 其他标签（难过、生气、害怕、叹气、哭等）现在只靠声音演：Larissa 的素材库里没有这些表情的图。
-  - 被打断、暂停或说完时马上回到平常的脸；系统开了「减少动态效果」时不做小动作。
+## How it works
 
-  她边说边做 Larissa 的 11 个动作（`src/shared/gestures.js` 按她正在说的那句挑，一个接一个，每个都从站姿开始、回到站姿）：
-  - 打招呼的句子（やっほー、こんにちは、hi 等）挥手，告别的句子（またね、バイバイ、bye 等）大幅挥手。挥手要对上那句话，所以前一个动作最多拖到那句开始后 1 秒；放不下就先站着。
-  - `[gasping]`，或 `<surprised>` 和 `<shouting>` 同在一句：一惊、白色圆眼半秒，再拢耳朵听；`<surprised>`：眨眼、侧头拢耳朵；问句：大幅歪头凑近，问完闭眼笑；说到「わたし / 我 / I」：手放胸口；`<happy>` 或感叹句：握拳。
-  - 其他句子轮流用点头、竖食指、「还有一件事」、比划长短，同一个动作不连着做。
-  - 动作里她的嘴照常跟着声音动，惊讶、闭眼笑这些标签的眼睛也照样出：窗口每一帧按片段里脸的位置（`clips.json`）把嘴和眼睛贴上去。下一个动作先在另一个播放器里准备好再切过去，中间不会闪回立绘。
+- `src/main/agent.js`: the conversation. LiveKit Agents JS's `AgentSession` runs right inside Electron's main process,
+  without any LiveKit server. The microphone and playback reach the window over IPC. The framework handles
+  interruptions, turns and voice activity detection, except push-to-talk with OpenAI and Groq (see above). When she is cut off, only the part she actually said goes into the conversation history, so the LLM sees
+  that on the next turn.
+- `src/main/waffle-tts.js`: the Waffle TTS plugin for LiveKit, over Aniwaffle's streaming WebSocket
+  (`/v1/tts/stream`). It sends one finished sentence at a time, each with a flush, and opens the next connection
+  ahead of time.
+- `src/shared/beats.js`: estimates how far she has got, at Waffle's pace (a kana is one beat, a kanji two, about 5.5
+  beats a second). Subtitles appear at that pace, an interruption cuts her reply at that point, and her face follows
+  the Waffle tag she has reached.
+- `src/renderer/character.*`: Lumi's window. It is transparent, always on top and lets clicks through where she isn't.
+  Her mouth follows the loudness of her voice (closed, half open, wide open) and she blinks.
 
-  她不说话时：你开口说话时拢耳朵听或凑近点头（8 秒内不重复），通话接通时挥手，挂断时大幅挥手告别。系统开了「减少动态效果」时不播动作片段。
-- `src/renderer/settings.*`：设置页。没有系统标题栏，页面自己画一条 52 px 的（能拖动窗口，macOS 的红绿灯在它左边）。
+  When she reaches a Waffle tag in her reply, her face and posture change; her mouth keeps following her voice:
+  - `<surprised>`: wide eyes and a small jolt back. Together with `<shouting>`: blank white eyes (a comic startle).
+  - `[gasping]`: blank white eyes and a jolt back (0.7 s).
+  - `[laughing]`: eyes squeezed shut, blushing, two little hops (0.9 s).
+  - `<happy>`: a hop; star eyes when the sentence ends with "！".
+  - `<embarrassed>`: eyes closed in a smile, leaning to one side.
+  - `<whispering>`: she comes a little closer. `<shouting>`: she gets a little bigger.
+  - Other tags (sad, angry, afraid, sighing, crying…) are acted by her voice only: there are no drawings for them yet.
+  - She goes back to her usual face as soon as she is cut off, paused or done. With "Reduce motion" turned on in
+    macOS, she doesn't hop, lean or grow; only her slow breathing remains.
 
-界面文字全是英文。
+  While she talks she also makes Larissa's 11 gestures. `src/shared/gestures.js` picks one for the sentence she is
+  saying; each starts and ends in her standing pose, so they follow one another:
+  - Greetings (やっほー, こんにちは, hi…) get a wave; goodbyes (またね, バイバイ, bye…) a big wave. A wave has to
+    match its sentence, so the gesture before it may run at most 1 s into that sentence; if none is short enough, she
+    stands still until then.
+  - `[gasping]`, or `<surprised>` together with `<shouting>`: a jolt with blank white eyes for half a second, then she
+    cups her ear. `<surprised>`: she blinks and cups her ear. A question: she tilts her head and leans in, then smiles
+    with her eyes closed. "わたし / I / 我": hand on her chest. `<happy>` or "！": a small fist pump.
+  - Other sentences take turns between a nod, a raised finger, "one more thing" and showing a size with her hands,
+    never the same one twice in a row.
+  - During a gesture her mouth still follows her voice, and tag faces (surprised, eyes closed in a smile…) still show:
+    on every frame the window places her mouth and eyes where her face is in the clip (`clips.json`). The next gesture
+    is loaded in a second player before the switch, so she never flashes back to the still picture in between.
 
-## 测试
+  When she isn't talking: when you start talking she cups her ear or leans in with a nod (at most once every 8 s); she
+  waves when a call starts and waves goodbye when it ends. With "Reduce motion" on, there are no gestures.
+- `src/renderer/settings.*`: the Settings window. It has no system title bar; the page draws its own 52 px bar, which
+  moves the window, with the macOS window buttons on its left.
+
+## Tests
 
 ```bash
-ANIWAFFLE_API_KEY=… ANIWAFFLE_URL=https://dev.aniwaffle.com npm test
+npm test
+ANIWAFFLE_API_KEY=… npm test   # also the live tests; add ANIWAFFLE_URL=https://dev.aniwaffle.com for a dev key
 ```
 
-用真的 Waffle（dev key）和本机模拟的 LLM、语音识别（包括一个假的 Soniox），测打字回复、打字打断、按住说话、通话时插话打断，以及通话时没有字的声音（她的回声）不会打断她。没有 key 时只跑不联网的部分。
+The live tests use the real Waffle TTS with a local mock LLM and mock speech recognition (including a fake Soniox).
+They cover a typed reply, typing over her to cut her off, push-to-talk (letting go right as the speech ends), cutting
+her off during a call, and her own voice during a call (sound without words) not cutting her off. Without a key, only
+the offline tests run.
 
-## Lumi 的图
+## Lumi's artwork
 
-来源是 Larissa 在 animated-waffle 的分支 `larissa/aniwaffle-lumi-update-1209`，目录 `docs/lumi-update/`（Git LFS），素材都收在 `docs/lumi-update/library/`。
+The source is Larissa's animated-waffle branch `larissa/aniwaffle-lumi-update-1209`, folder `docs/lumi-update/` (Git
+LFS). The two scripts below rebuild everything from local copies (not in git) under `assets/lumi-source/`.
 
-`assets/lumi/` 是从 `library/expressions/` 的 970×1280 表情图生成的：底图用 `neutral`，嘴用 `mouth-open`（半开）和 `smile-open`（大开）。其他表情只取眼睛、眉毛和脸红，嘴一直跟着声音：眨眼和害羞用 `proud` 的闭眼，惊讶用 `surprised`，还有三张夸张的 `laugh`、`sparkle`、`startled`。要重新生成，把这些图放到 `assets/lumi-source/larissa-lumi-update-1209/expr/`（不进仓库），然后：
+`assets/lumi/` is made from the 970×1280 pictures in `library/expressions/`. The base is `neutral`; the mouths are
+`mouth-open` (half) and `smile-open` (wide). The other expressions give only eyes, brows and blush, because her mouth
+always follows her voice: `proud`'s closed eyes for blinking and `<embarrassed>`, `surprised`, and the three big ones
+`laugh`, `sparkle` and `startled`. To rebuild, put those eight pictures (`neutral.png`, `mouth-open.png`,
+`smile-open.png`, `proud.png`, `surprised.png`, `laugh.png`, `sparkle.png`, `startled.png`) in
+`assets/lumi-source/larissa-lumi-update-1209/expr/`, then (needs Pillow and numpy):
 
 ```bash
 python3 scripts/build-lumi.py
 ```
 
-同时会生成菜单栏图标（圆形）、设置页顶上的头像 `assets/lumi/avatar.png` 和 `build/icon.png`（App 图标）。
+It also makes the round menu bar icon, the Settings header picture `assets/lumi/avatar.png` and the app icon
+`build/icon.png`.
 
-`assets/lumi/clips/` 是她的动作片段，从 `docs/lumi-update/pipeline/clips/` 的 P01–P10 和 Y01 生成（每个对应哪个动作见 `scripts/build-clips.py` 开头；P05 用她 12-09 晚上重做的版本）。Y04（星星眼、竖手指）没用：她嘴张得太大，抹掉后留下一片发白的牙。做法：照 Larissa 的 `pipeline_d.py` 跟踪脸、抹掉片段里原来的嘴、贴上底图闭着的嘴、扣掉绿幕，裁到和立绘同一张画布，按第一帧把颜色对到立绘上（视频模型把她画得暗 7–15%，不校正的话每个动作一开始她就变暗），去掉结尾站着不动的部分，存成带透明的 VP9。`clips.json` 记着每一帧脸在片段里的位置和亮度，窗口靠它把嘴和眼睛贴到动着的脸上。要重新生成，把这几个 mp4 放到 `assets/lumi-source/clips/`（不进仓库，需要 `opencv-python-headless`），然后：
+`assets/lumi/clips/` are her gestures, made from Larissa's clips P01–P10 and Y01 in `docs/lumi-update/pipeline/clips/`
+(the top of `scripts/build-clips.py` says which is which; P05 is her redo from her 12-09 23:59 commit). Y04 (star eyes,
+finger up) isn't used: her mouth opens too wide there, and painting it out leaves a whitish smear of teeth.
+
+How a clip is made, following Larissa's `pipeline_d.py`:
+1. Track her face and paint out the mouth in the clip.
+2. Put the closed mouth of the still picture in its place.
+3. Remove the green screen and crop the clip to the same canvas as the still pictures.
+4. Match the colours to the still picture, using the first frame. The video model draws her 7–15% darker; without
+   this she would dim at the start of every gesture.
+5. Cut the standing-still part at the end and save as VP9 with transparency.
+
+`clips.json` records where her face is and how bright it is on each frame; the window uses it to put her mouth and
+eyes on her moving face. To rebuild, put the clips in `assets/lumi-source/clips/` named `<id>-lip.mp4` as in her
+branch, plus her still `src/first.png` in `assets/lumi-source/larissa-lumi-update-1209/src/` and the expression
+pictures above, then (needs `opencv-python-headless`, numpy, and ffmpeg with libvpx-vp9):
 
 ```bash
 python3 scripts/build-clips.py
 ```
 
-## 打包和发版
+## Packaging and releases
 
-本机打包（钥匙串里有 Developer ID 证书时会签名）：
+Build locally (signed if your keychain has a Developer ID certificate):
 
 ```bash
 npm run dist:mac -- -c.mac.notarize=false
 ```
 
-正式版：在 main 上 `npm version patch|minor|major`，再 `git push --follow-tags`。tag `vX.Y.Z` 等于 `package.json` 的版本号、并且在 main 上时，`.github/workflows/release.yml` 会签名、公证，把这一版放上更新源，再把 DMG 发到 GitHub Releases。`vX.Y.Z-beta.N` 只发 GitHub 预发布，不上更新源。仓库需要和 companion-desk 同名的 Actions secrets：`BUILD_CERTIFICATE_BASE64`、`P12_PASSWORD`、`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`。
+To release: on main, run `npm version patch|minor|major`, then `git push --follow-tags`. When a tag `vX.Y.Z` matches
+the `package.json` version and is on main, `.github/workflows/release.yml` builds the arm64 DMG and ZIP of a signed,
+notarized app, puts the release on the update feed, and publishes the DMG on GitHub Releases. A beta
+(`npm version prerelease --preid beta`, tag `vX.Y.Z-beta.N`) only makes a GitHub pre-release; the update feed carries
+stable versions only. Running the workflow by hand (Run workflow on the Actions tab) makes an unsigned test build and
+publishes nothing. The repository needs the same Actions
+secrets as companion-desk: `BUILD_CERTIFICATE_BASE64`, `P12_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`,
+`APPLE_TEAM_ID`.
 
-## 自动更新
+## Updates
 
-做法照搬 waffle-vtuber 的 Streamer Assistant（`src/main/updater.cjs` 和 `patches/electron-updater+6.8.9.patch`，经 companion-desk 移植，三边保持一致）：
+Same approach as waffle-vtuber's Streamer Assistant, ported through companion-desk. Keep `src/main/updater.cjs`,
+`patches/electron-updater+6.8.9.patch` and `.github/scripts/publish-update-feed.mjs` in step with their counterparts
+there:
 
-- 只有安装版会更新：启动 10 秒后检查一次，之后每 6 小时一次，发现新版就在后台下载。
-- 下好后退出 Lumi 时自动装上，下次打开就是新版；这时菜单栏图标的提示文字会写「is ready: it installs when Lumi quits」。菜单里没有更新相关的项。
+- Only installed copies update. Lumi checks 10 seconds after launch and every 6 hours after that, and downloads a new
+  version in the background.
+- A downloaded version installs when you quit Lumi, so the next launch is the new one. Until then, hovering over the
+  menu bar icon says "is ready: it installs when Lumi quits". The menu has no update items.
 
-更新源是公开的 GCS bucket `aniwaffle-desktop-character-releases`（`https://storage.googleapis.com/aniwaffle-desktop-character-releases`，写在 `package.json` 的 `build.publish` 里，打进 app）。只有打 tag 的发版能写：GitHub 用 Workload Identity 登录 Google Cloud（provider `github/aniwaffle-desktop-character`，只认这个仓库的 tag；服务账号 `aniwaffle-desktop-character@brewly-390102` 只能写这个 bucket），用 `.github/scripts/publish-update-feed.mjs` 上传：带版本号的 ZIP、DMG、blockmap 只传一次、从不覆盖，`latest-mac.yml` 最后更新，而且只会往新版本走。不要手动改 bucket。
+The update feed is the public GCS bucket `aniwaffle-desktop-character-releases`
+(`https://storage.googleapis.com/aniwaffle-desktop-character-releases`, set in `build.publish` in `package.json` and
+built into the app). Only tagged releases can write to it:
+- **Login:** GitHub signs in to Google Cloud with Workload Identity. The provider `github/aniwaffle-desktop-character`
+  accepts only this repository's tags, and the service account `aniwaffle-desktop-character@brewly-390102` can write
+  only this bucket.
+- **Upload:** `.github/scripts/publish-update-feed.mjs` uploads each versioned ZIP, DMG and blockmap once, never
+  replacing one. It updates `latest-mac.yml` last, and only ever to a newer version.
 
-测试安装版时可以用 `DESKTOP_CHARACTER_UPDATE_FEED_URL` 换成本地的更新源。
+Don't change the bucket by hand.
 
-第三方许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+To test an installed copy against a local feed, start it from a shell with the feed URL set:
 
-## 之后
+```bash
+DESKTOP_CHARACTER_UPDATE_FEED_URL=http://localhost:8080 /Applications/Lumi.app/Contents/MacOS/Lumi
+```
 
-- Windows 版。
-- 和 [Catchlight](https://github.com/hyperlogue/catchlight) 配合（第二阶段）。
+Third-party licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Next
+
+- A Windows version.
+- Working with [Catchlight](https://github.com/hyperlogue/catchlight) (phase 2).
