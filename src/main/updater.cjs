@@ -1,7 +1,7 @@
 // App updates, owned by the main process. Ported from waffle-vtuber's streamer-assistant electron/updater.ts (types
 // removed, logic unchanged; keep the two in step). Installed builds check the public feed 10 s after start and every
-// 6 hours, and download in the background. The update is installed when the user picks "Restart to Update" in the tray menu,
-// never while a live conversation is on, or when the app quits (autoInstallOnAppQuit, like the streamer's Viewer).
+// 6 hours, and download in the background. Lumi installs the update only when the app quits (autoInstallOnAppQuit, like
+// the streamer's Viewer); its tray has no update items, so the install-now path here goes unused.
 // electron-updater owns feed parsing, signature/checksum verification and its download cache. This controller owns
 // scheduling, cancellation and UI state. Its automatic download is disabled only so every download has an owned
 // cancellation token; the controller starts it immediately after a check.
