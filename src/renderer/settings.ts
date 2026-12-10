@@ -95,6 +95,7 @@ select('llm-provider').addEventListener('change', () => {
 })
 select('asr-provider').addEventListener('change', () => syncAsr())
 $('persona-reset').addEventListener('click', () => { $<HTMLTextAreaElement>('persona').value = s.defaultPersona })
+$('quit').addEventListener('click', () => api.send('quit')) // main asks first
 
 async function loadVoices() {
   const voice = select('aw-voice')

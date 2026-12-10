@@ -78,6 +78,10 @@ const en = {
   'tray.show': 'Show Lumi',
   'tray.settings': 'Settings…',
   'tray.quit': 'Quit Lumi',
+  'quit.ask': 'Quit Lumi?',
+  'quit.detail': 'She leaves your desktop and stops listening. Open Lumi again to bring her back.',
+  'quit.yes': 'Quit',
+  'quit.no': 'Cancel',
   'tray.tipReady': 'Lumi · {version} is ready: it installs when Lumi quits',
 }
 
@@ -154,6 +158,10 @@ export const STRINGS: Record<'en' | 'ja', Record<keyof typeof en, string>> = {
     'tray.show': 'Lumi を表示',
     'tray.settings': '設定…',
     'tray.quit': 'Lumi を終了',
+    'quit.ask': 'Lumi を終了しますか？',
+    'quit.detail': 'Lumi がデスクトップから消え、聞き取りも止まります。もう一度 Lumi を開くと戻ってきます。',
+    'quit.yes': '終了',
+    'quit.no': 'キャンセル',
     'tray.tipReady': 'Lumi · {version} の準備ができました。終了時にインストールされます',
   },
 }
