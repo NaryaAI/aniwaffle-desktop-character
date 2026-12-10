@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { pickLanguage, STRINGS, translator } from '../src/shared/i18n.js'
+import { pickLanguage, STRINGS, translator } from '../src/shared/i18n.ts'
 
 test('English and Japanese have the same keys and the same {names}', () => {
   assert.deepEqual(Object.keys(STRINGS.ja).sort(), Object.keys(STRINGS.en).sort())
-  const names = (text) => (text.match(/\{\w+\}/g) ?? []).sort()
-  for (const key of Object.keys(STRINGS.en)) assert.deepEqual(names(STRINGS.ja[key]), names(STRINGS.en[key]), key)
+  const names = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort()
+  for (const key of Object.keys(STRINGS.en) as (keyof typeof STRINGS.en)[]) assert.deepEqual(names(STRINGS.ja[key]), names(STRINGS.en[key]), key)
 })
 
 test('every key the code uses exists', () => {
-  const files = ['src/main/main.js', 'src/main/agent.js', 'src/renderer/character.js', 'src/renderer/character.html', 'src/renderer/settings.js', 'src/renderer/settings.html']
-  const used = new Set()
+  const files = ['src/main/main.ts', 'src/main/agent.ts', 'src/renderer/character.ts', 'src/renderer/character.html', 'src/renderer/settings.ts', 'src/renderer/settings.html']
+  const used = new Set<string>()
+
   for (const file of files) {
     const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
     for (const [, key] of text.matchAll(/\bt\('([\w.:-]+)'/g)) used.add(key)

@@ -3,13 +3,14 @@ import electronUpdater from 'electron-updater'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { ASR_PROVIDERS, createAgent, DEFAULT_PERSONA, listVoices, LLM_PROVIDERS, WAFFLE_MODELS } from './agent.js'
-import { createUpdater } from './updater.cjs'
-import { pickLanguage, STRINGS, translator } from '../shared/i18n.js'
+import { pickLanguage, STRINGS, translator, type Lang, type Translate } from '../shared/i18n.ts'
+import type { AniwaffleSettings, AsrSettings, FromPage, Invoke, LlmSettings, Mode, SendToPage, Status } from '../shared/ipc.ts'
+import { ASR_PROVIDERS, createAgent, DEFAULT_PERSONA, listVoices, LLM_PROVIDERS, WAFFLE_MODELS, type AgentConfig } from './agent.ts'
+import { createUpdater } from './updater.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const preload = path.join(root, 'src/preload.cjs')
-const page = (name) => `aniwaffle://app/src/renderer/${name}.html`
+const preload = path.join(root, 'dist/preload.cjs')
+const page = (name: string) => `aniwaffle://app/dist/renderer/${name}.html`
 
 // The pages load as aniwaffle://app/… so they are a secure context (microphone, AudioWorklet) and can fetch their assets.
 protocol.registerSchemesAsPrivileged([{ scheme: 'aniwaffle', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
@@ -18,19 +19,30 @@ if (!app.requestSingleInstanceLock()) app.quit()
 
 // ---------- settings: one JSON file in the app's data folder, only the user can read it (keys included) ----------
 
-const DEFAULTS = {
+interface Settings {
+  aniwaffle: AniwaffleSettings
+  llm: LlmSettings
+  asr: AsrSettings
+  persona: string
+  /** by keyName() */
+  apiKeys: Record<string, string>
+  language?: string
+}
+const DEFAULTS: Omit<Settings, 'apiKeys'> = {
   aniwaffle: { baseUrl: 'https://aniwaffle.com', voiceId: 'builtin_voice_051', model: 'waffle:0.1-flash-preview' },
   llm: { provider: 'openai', model: '', baseURL: '' },
   asr: { provider: 'soniox', language: '' },
   persona: '', // empty = DEFAULT_PERSONA, so a new default reaches everyone who never edited it
 }
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
-let stored = { ...structuredClone(DEFAULTS), apiKeys: {} }
+const stored: Settings = { ...structuredClone(DEFAULTS), apiKeys: {} }
 
 function loadSettings() {
   try {
     const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))
-    for (const k of ['aniwaffle', 'llm', 'asr']) stored[k] = { ...DEFAULTS[k], ...saved[k] }
+    stored.aniwaffle = { ...DEFAULTS.aniwaffle, ...saved.aniwaffle }
+    stored.llm = { ...DEFAULTS.llm, ...saved.llm }
+    stored.asr = { ...DEFAULTS.asr, ...saved.asr }
     stored.persona = saved.persona || ''
     stored.apiKeys = saved.apiKeys ?? {} // `keys` was the keychain-encrypted form: those are asked for again
     stored.language = saved.language
@@ -45,23 +57,23 @@ function writeSettings() {
 }
 
 // The app's language (Settings: EN | 日本語). Lumi's own language is her persona's business, not this.
-let lang = 'en'
+let lang: Lang = 'en'
 let tr = translator(lang)
-const t = (key, vars) => tr(key, vars)
-function setLanguage(next) {
+const t: Translate = (key, vars) => tr(key, vars)
+function setLanguage(next: Lang) {
   lang = next
   tr = translator(lang)
 }
 
-const keyName = (kind, provider) => (kind === 'aniwaffle' ? 'aniwaffle' : `${kind}:${provider}`)
-const getKey = (name) => stored.apiKeys[name] ?? ''
-function setKey(name, value) {
+const keyName = (kind: 'aniwaffle' | 'llm' | 'asr', provider = '') => (kind === 'aniwaffle' ? 'aniwaffle' : `${kind}:${provider}`)
+const getKey = (name: string) => stored.apiKeys[name] ?? ''
+function setKey(name: string, value: string) {
   if (value) stored.apiKeys[name] = value
   else delete stored.apiKeys[name]
 }
 
 /** What the session runs with: saved settings, then env vars for development (ANIWAFFLE_API_KEY, DESKTOP_CHARACTER_LLM_*). */
-function effectiveConfig() {
+function effectiveConfig(): AgentConfig {
   const env = process.env
   const llm = env.DESKTOP_CHARACTER_LLM_PROVIDER && !getKey(keyName('llm', stored.llm.provider))
     ? { provider: env.DESKTOP_CHARACTER_LLM_PROVIDER, model: env.DESKTOP_CHARACTER_LLM_MODEL ?? '', baseURL: env.DESKTOP_CHARACTER_LLM_BASE_URL ?? '', apiKey: env.DESKTOP_CHARACTER_LLM_API_KEY ?? '' }
@@ -79,9 +91,9 @@ function effectiveConfig() {
   }
 }
 
-function missing(cfg) {
-  const out = []
-  if (!cfg.aniwaffle.apiKey) out.push('missing.awKey') // keys of i18n.js: the windows show them in their language
+function missing(cfg: AgentConfig) {
+  const out: string[] = []
+  if (!cfg.aniwaffle.apiKey) out.push('missing.awKey') // keys of i18n.ts: the windows show them in their language
   if (!cfg.llm.apiKey && !LLM_PROVIDERS[cfg.llm.provider]?.noKey) out.push('missing.llmKey')
   if (!cfg.llm.model && !LLM_PROVIDERS[cfg.llm.provider]?.model) out.push('missing.llmModel')
   return out
@@ -89,18 +101,22 @@ function missing(cfg) {
 
 // ---------- the agent ----------
 
-let win, settingsWin, tray, agent
-let closingAgent // the window's playback reports still go to it while it closes
-let reconnect
-let mode = 'ptt'
+type Agent = Awaited<ReturnType<typeof createAgent>>
+let win: BrowserWindow | undefined
+let settingsWin: BrowserWindow | undefined
+let tray: Tray | undefined
+let agent: Agent | undefined
+let closingAgent: Agent | undefined // the window's playback reports still go to it while it closes
+let reconnect: NodeJS.Timeout | undefined
+let mode: Mode = 'ptt'
 // From any app: press once to start talking, again to send. Electron's global shortcuts only see the press,
 // so holding to talk would need a keyboard hook and macOS's Input Monitoring permission.
 const SHORTCUT = 'Alt+Shift+Space'
 let queue = Promise.resolve()
-let startError // why the last start failed: every status carries it, so a language switch or a reload redraws it
-const send = (channel, payload) => { if (win && !win.isDestroyed()) win.webContents.send(channel, payload) }
+let startError: string | undefined // why the last start failed: every status carries it, so a language switch or a reload redraws it
+const send: SendToPage = (channel, ...args) => { if (win && !win.isDestroyed()) win.webContents.send(channel, ...args) }
 
-function status(extra = {}) {
+function status(extra: Partial<Status> = {}) {
   const cfg = effectiveConfig()
   send('status', { mode, lang, hasAsr: Boolean(cfg.asr.apiKey), missing: missing(cfg), ready: Boolean(agent), error: startError, ...extra })
   updateTray()
@@ -127,54 +143,70 @@ function restartAgent() {
     })
     status()
   }).catch((error) => {
-    startError = error.message
+    startError = (error as Error).message
     status()
   })
   return queue
 }
 
-function setMode(next) {
+function setMode(next: Mode) {
   if (next === mode) return
   mode = next
   restartAgent()
 }
 
-const toInt16 = (data) => (data instanceof Int16Array ? data : new Int16Array(data.buffer, data.byteOffset, data.byteLength >> 1))
+// What the pages send (src/shared/ipc.ts). It comes from a page, so it arrives as unknown and is checked here.
+const on = (channel: keyof FromPage, fn: (...args: unknown[]) => void) => ipcMain.on(channel, (_e, ...args: unknown[]) => fn(...args))
+const handle = <C extends keyof Invoke>(channel: C, fn: (...args: unknown[]) => Invoke[C]['result'] | Promise<Invoke[C]['result']>) =>
+  ipcMain.handle(channel, (_e, ...args: unknown[]) => fn(...args))
+const fields = (obj: unknown) => (typeof obj === 'object' && obj !== null ? obj : {}) as Record<string, unknown>
+const isNumber = (n: unknown): n is number => Number.isFinite(n)
 
-ipcMain.on('ready', () => { (agent ?? closingAgent)?.rendererReset(); status() })
-ipcMain.on('mic', (_e, pcm) => agent?.mic(toInt16(pcm)))
-ipcMain.on('ptt', (_e, down) => agent?.ptt(Boolean(down)))
-ipcMain.on('say', (_e, text) => { if (typeof text === 'string' && text.trim()) agent?.say(text.trim()) })
-ipcMain.on('typing', () => agent?.prewarm())
-ipcMain.on('played', (_e, ev) => (agent ?? closingAgent)?.played(ev))
-ipcMain.on('spoken', (_e, ev) => agent?.spoken(ev ?? {}))
-ipcMain.on('mode', (_e, next) => setMode(next === 'call' ? 'call' : 'ptt'))
-ipcMain.on('open-settings', () => openSettings())
-ipcMain.handle('mic-access', async () => (process.platform !== 'darwin' || systemPreferences.askForMediaAccess('microphone')))
+const toInt16 = (data: unknown) =>
+  data instanceof Int16Array ? data : ArrayBuffer.isView(data) && data.byteOffset % 2 === 0 ? new Int16Array(data.buffer, data.byteOffset, data.byteLength >> 1) : undefined
+
+on('ready', () => { (agent ?? closingAgent)?.rendererReset(); status() })
+on('mic', (data) => { const pcm = toInt16(data); if (pcm) agent?.mic(pcm) })
+on('ptt', (down) => agent?.ptt(Boolean(down)))
+on('say', (text) => { if (typeof text === 'string' && text.trim()) agent?.say(text.trim()) })
+on('typing', () => agent?.prewarm())
+on('played', (ev) => {
+  const { seg, ms, interrupted } = fields(ev)
+  if (isNumber(seg) && isNumber(ms)) (agent ?? closingAgent)?.played({ seg, ms, interrupted: Boolean(interrupted) })
+})
+on('spoken', (ev) => {
+  const { text, end } = fields(ev)
+  agent?.spoken({ text: typeof text === 'string' ? text : '', end: Boolean(end) })
+})
+on('mode', (next) => setMode(next === 'call' ? 'call' : 'ptt'))
+on('open-settings', () => openSettings())
+handle('mic-access', async () => (process.platform !== 'darwin' || systemPreferences.askForMediaAccess('microphone')))
 
 // window dragging and click-through on transparent pixels
-let dragFrom
-ipcMain.on('drag-start', () => { dragFrom = win?.getBounds() })
-ipcMain.on('drag', (_e, dx, dy) => {
-  if (win && dragFrom && Number.isFinite(dx) && Number.isFinite(dy)) win.setPosition(Math.round(dragFrom.x + dx), Math.round(dragFrom.y + dy), false)
+let dragFrom: Electron.Rectangle | undefined
+on('drag-start', () => { dragFrom = win?.getBounds() })
+on('drag', (dx, dy) => {
+  if (win && dragFrom && isNumber(dx) && isNumber(dy)) win.setPosition(Math.round(dragFrom.x + dx), Math.round(dragFrom.y + dy), false)
 })
-ipcMain.on('pass', (_e, on) => win?.setIgnoreMouseEvents(Boolean(on), { forward: true }))
+on('pass', (through) => win?.setIgnoreMouseEvents(Boolean(through), { forward: true }))
 
 // settings window: keys go in, never come back out
-ipcMain.handle('settings:get', () => {
+handle('settings:get', () => {
   const hasKey = Object.fromEntries(Object.keys(stored.apiKeys).map((k) => [k, true]))
   const { aniwaffle, llm, asr, persona } = stored
   return { language: lang, aniwaffle, llm, asr, persona, hasKey, envAniwaffle: Boolean(process.env.ANIWAFFLE_API_KEY), llmProviders: LLM_PROVIDERS, asrProviders: ASR_PROVIDERS, waffleModels: WAFFLE_MODELS, defaultPersona: DEFAULT_PERSONA }
 })
 
-ipcMain.handle('settings:save', async (_e, next) => {
-  if (next.aniwaffle?.baseUrl && !AW_SERVERS.includes(next.aniwaffle.baseUrl)) return { error: t('error.unknownServer') }
+handle('settings:save', async (arg) => {
+  const next = fields(arg)
+  const baseUrl = fields(next.aniwaffle).baseUrl
+  if (baseUrl && !isServer(baseUrl)) return { error: t('error.unknownServer') }
   stored.aniwaffle = { ...stored.aniwaffle, ...pick(next.aniwaffle, ['baseUrl', 'voiceId', 'model']) }
   stored.llm = { ...stored.llm, ...pick(next.llm, ['provider', 'model', 'baseURL']) }
   stored.asr = { ...stored.asr, ...pick(next.asr, ['provider', 'language']) }
   const persona = String(next.persona ?? '').trim()
   stored.persona = persona === DEFAULT_PERSONA ? '' : persona
-  for (const [name, value] of Object.entries(next.keys ?? {})) {
+  for (const [name, value] of Object.entries(fields(next.keys))) {
     if (value === null) setKey(name, '')
     else if (typeof value === 'string' && value.trim()) setKey(name, value.trim())
   }
@@ -184,28 +216,36 @@ ipcMain.handle('settings:save', async (_e, next) => {
   return { ok: true, missing: missing(cfg), ready: Boolean(agent) }
 })
 
-ipcMain.handle('voices:list', async (_e, { baseUrl, apiKey }) => {
+handle('voices:list', async (arg) => {
+  const { baseUrl, apiKey } = fields(arg)
   try {
-    if (!AW_SERVERS.includes(baseUrl)) throw Object.assign(new Error('Unknown Aniwaffle server'), { key: 'error.unknownServer' })
+    if (!isServer(baseUrl)) throw Object.assign(new Error('Unknown Aniwaffle server'), { key: 'error.unknownServer' })
+    const key = typeof apiKey === 'string' ? apiKey : ''
     const running = effectiveConfig().aniwaffle
-    const envKey = !apiKey && !getKey('aniwaffle') // development: the env key goes with ANIWAFFLE_URL
-    return { voices: await listVoices({ baseUrl: envKey ? running.baseUrl : baseUrl, apiKey: apiKey || running.apiKey }) }
+    const envKey = !key && !getKey('aniwaffle') // development: the env key goes with ANIWAFFLE_URL
+    return { voices: await listVoices({ baseUrl: envKey ? running.baseUrl : baseUrl, apiKey: key || running.apiKey }) }
   } catch (error) {
-    return { error: error.key ? t(error.key) : error.message, errorKey: error.key } // the page redraws a key on a language switch
+    const { message, key } = error as Error & { key?: string }
+    return { error: key ? t(key) : message, errorKey: key } // the page redraws a key on a language switch
   }
 })
 
 // Switched in Settings; takes effect at once everywhere (this window re-renders itself).
-ipcMain.handle('language:set', (_e, next) => {
-  if (!Object.hasOwn(STRINGS, next)) return
-  setLanguage(next)
+handle('language:set', (next) => {
+  if (typeof next !== 'string' || !Object.hasOwn(STRINGS, next)) return
+  setLanguage(next as Lang)
   status() // the character window and the menu bar menu
   stored.language = next
   writeSettings()
 })
 
 const AW_SERVERS = ['https://aniwaffle.com', 'https://jp.aniwaffle.com']
-const pick = (obj = {}, keys) => Object.fromEntries(keys.filter((k) => typeof obj[k] === 'string').map((k) => [k, obj[k]]))
+const isServer = (url: unknown): url is string => AW_SERVERS.includes(url as string)
+/** The string fields of `obj` named in `keys`. */
+const pick = (obj: unknown, keys: string[]) => {
+  const o = fields(obj)
+  return Object.fromEntries(keys.filter((k) => typeof o[k] === 'string').map((k) => [k, o[k] as string]))
+}
 
 // ---------- windows and tray ----------
 
@@ -221,9 +261,10 @@ function createCharacter() {
   })
   win.setAlwaysOnTop(true, 'floating')
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-  win.once('ready-to-show', () => win.showInactive())
+  win.once('ready-to-show', () => win?.showInactive())
   win.on('closed', () => { win = undefined })
   win.loadURL(page('character'))
+  return win
 }
 
 function openSettings() {
@@ -239,16 +280,16 @@ function openSettings() {
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false },
   })
   settingsWin.removeMenu()
-  settingsWin.once('ready-to-show', () => settingsWin.show())
+  settingsWin.once('ready-to-show', () => settingsWin?.show())
   settingsWin.loadURL(page('settings'))
 }
 
-// ---------- updates (installed builds only; updater.cjs owns checking and downloading) ----------
+// ---------- updates (installed builds only; updater.ts owns checking and downloading) ----------
 // Updates check and download in the background; a downloaded one installs when Lumi quits (the menu bar icon's tooltip
 // says so). DESKTOP_CHARACTER_UPDATE_FEED_URL overrides the feed built into the app (package.json build.publish), for
 // testing an installed copy against a local feed.
 
-let updater
+let updater: ReturnType<typeof createUpdater> | undefined
 function startUpdater() {
   updater = createUpdater({
     autoUpdater: electronUpdater.autoUpdater, enabled: app.isPackaged, feedUrl: process.env.DESKTOP_CHARACTER_UPDATE_FEED_URL || undefined,
@@ -261,9 +302,9 @@ function startUpdater() {
 function updateTray() {
   if (!tray) return
   const ready = updater?.status.state === 'ready'
-  tray.setToolTip(ready ? t('tray.tipReady', { version: updater.status.version }) : 'Lumi')
+  tray.setToolTip(ready ? t('tray.tipReady', { version: updater?.status.version ?? '' }) : 'Lumi')
   const visible = win?.isVisible()
-  // Just these three (Wen 12-10): calls start from her phone button; a downloaded update installs when Lumi quits.
+  // Just these three: calls start from her phone button; a downloaded update installs when Lumi quits.
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: visible ? t('tray.hide') : t('tray.show'), click: () => (visible ? win?.hide() : win ? win.showInactive() : createCharacter()) },
     { label: t('tray.settings'), click: openSettings },
@@ -278,12 +319,13 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).href)
   })
   loadSettings()
-  if (process.platform === 'darwin') app.dock.hide()
+  if (process.platform === 'darwin') app.dock?.hide()
   tray = new Tray(nativeImage.createFromPath(path.join(root, 'assets/lumi/tray.png')))
   tray.setToolTip('Lumi')
-  createCharacter()
-  win.on('show', updateTray)
-  win.on('hide', updateTray)
+  const character = createCharacter()
+  character.on('show', updateTray)
+  character.on('hide', updateTray)
+
   restartAgent()
   startUpdater()
   globalShortcut.register(SHORTCUT, () => {

@@ -139,7 +139,7 @@ jobs:
         if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
-        run: node .github/scripts/publish-update-feed.mjs --release-dir release --bucket aniwaffle-desktop-character-releases --version "$RELEASE_VERSION"
+        run: node .github/scripts/publish-update-feed.ts --release-dir release --bucket aniwaffle-desktop-character-releases --version "$RELEASE_VERSION"
 
       - name: Publish GitHub Release
         if: github.ref_type == 'tag'

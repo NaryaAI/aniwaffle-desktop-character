@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { secondsToSay } from '../src/shared/beats.js'
-import { gestureFor, pickGesture, PLAIN, sentences } from '../src/shared/gestures.js'
+import { secondsToSay } from '../src/shared/beats.ts'
+import { gestureFor, pickGesture, PLAIN, sentences } from '../src/shared/gestures.ts'
 
 test('a reply is cut into sentences, closing tags staying with their sentence', () => {
   const raw = '<happy>やっほー、ルミだよ！</happy>今日はね、いいこと教えてあげる。ねえ、聞きたいでしょ？またね'

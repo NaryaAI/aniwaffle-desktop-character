@@ -1,20 +1,26 @@
 // Waffle TTS for LiveKit Agents, over the public /v1/tts/stream WebSocket.
 // One request per reply: text deltas go in as the LLM writes them, and each sentence
 // whose Waffle tags are closed is flushed so it is spoken right away.
-import { APIConnectionError, APIStatusError, AudioByteStream, shortuuid, tts } from '@livekit/agents'
+import { APIConnectionError, APIStatusError, AudioByteStream, shortuuid, tts, type APIConnectOptions } from '@livekit/agents'
+import type { AudioFrame } from '@livekit/rtc-node'
 import WebSocket from 'ws'
 
 const RATE = 48000 // always pcm_48000 (best quality Waffle serves)
 const FRAME = RATE / 50 // 20 ms frames: short lookahead before the first audio
-const FLUSH = tts.SynthesizeStream.FLUSH_SENTINEL
+/** "Speak what you have": LiveKit's flush, as it reaches speak(). */
+const FLUSH = Symbol('flush')
+type Text = string | typeof FLUSH
+
+export interface WaffleOptions { apiKey: string; baseUrl?: string; voiceId: string; model?: string }
+interface WaffleConfig { url: string; apiKey: string; voiceId: string; model: string; channels: number }
 
 /** A sentence end: a run of these marks, with the span closings right after it. */
 const SENTENCE_END = /[。！？!?…♪\n]+(?:\s*<\/[a-z][a-z:]*>)*/g
 /** Something to say, not only spaces and punctuation. */
-const speakable = (text) => /[^\s\p{P}]/u.test(text)
+const speakable = (text: string) => /[^\s\p{P}]/u.test(text)
 
 /** Where `pending` can be cut after its last finished sentence with no span open (0: nowhere yet). */
-function sentenceCut(sent, pending) {
+function sentenceCut(sent: string, pending: string): number {
   let cut = 0
   for (const m of pending.matchAll(SENTENCE_END)) {
     const at = m.index + m[0].length
@@ -25,114 +31,118 @@ function sentenceCut(sent, pending) {
 }
 
 /** Waffle spans still open at the end of `text`; a flush is only safe at 0. */
-export function openSpans(text) {
+export function openSpans(text: string): number {
   let depth = 0
   for (const [, closing] of text.matchAll(/<(\/?)[a-z][a-z:]*>/g)) depth += closing ? -1 : 1
   return depth
 }
 
 /** The words without Waffle tags, for subtitles. */
-export const spokenText = (text) => text.replace(/<\/?[a-z][a-z:]*>|\[[a-z]+\]/g, '')
+export const spokenText = (text: string): string => text.replace(/<\/?[a-z][a-z:]*>|\[[a-z]+\]/g, '')
 
 export class WaffleTTS extends tts.TTS {
   label = 'aniwaffle.TTS'
-  #config
-  #spare
+  #config: WaffleConfig
+  #spare: WebSocket | undefined
 
-  constructor({ apiKey, baseUrl = 'https://aniwaffle.com', voiceId, model = 'waffle:0.1-flash-preview' }) {
+  constructor({ apiKey, baseUrl = 'https://aniwaffle.com', voiceId, model = 'waffle:0.1-flash-preview' }: WaffleOptions) {
     const channels = model.includes('stereo') ? 2 : 1
     super(RATE, channels, { streaming: true })
     const url = `${baseUrl.replace(/^http/, 'ws').replace(/\/+$/, '')}/v1/tts/stream`
     this.#config = { url, apiKey, voiceId, model, channels }
   }
 
-  get model() { return this.#config.model }
-  get provider() { return 'aniwaffle' }
-  get config() { return this.#config }
+  get model(): string { return this.#config.model }
+  get provider(): string { return 'aniwaffle' }
+  get config(): WaffleConfig { return this.#config }
 
   /** Open the next reply's socket now: the handshake (~1 s) then overlaps the user's turn. */
-  prewarm() {
-    if (this.#spare?.readyState <= WebSocket.OPEN) return
+  prewarm(): void {
+    if (this.#spare && this.#spare.readyState <= WebSocket.OPEN) return
     this.#spare = connect(this.#config)
     this.#spare.on('error', () => {}) // a dead spare is replaced in takeSocket()
   }
 
-  async close() {
+  async close(): Promise<void> {
     this.#spare?.close()
     this.#spare = undefined
   }
 
-  takeSocket() {
+  takeSocket(): WebSocket {
     const ws = this.#spare
     this.#spare = undefined
-    return ws?.readyState <= WebSocket.OPEN ? ws : connect(this.#config)
+    return ws && ws.readyState <= WebSocket.OPEN ? ws : connect(this.#config)
   }
 
-  synthesize(text, connOptions, abortSignal) {
+  synthesize(text: string, connOptions?: APIConnectOptions, abortSignal?: AbortSignal): tts.ChunkedStream {
     return new WaffleChunkedStream(this, text, connOptions, abortSignal)
   }
 
-  stream(options) {
+  stream(options?: { connOptions?: APIConnectOptions }): tts.SynthesizeStream {
     return new WaffleSynthesizeStream(this, options?.connOptions)
   }
 }
 
 class WaffleSynthesizeStream extends tts.SynthesizeStream {
   label = 'aniwaffle.SynthesizeStream'
-  #tts
+  #tts: WaffleTTS
 
-  constructor(waffle, connOptions) {
+  constructor(waffle: WaffleTTS, connOptions?: APIConnectOptions) {
     super(waffle, connOptions)
     this.#tts = waffle
   }
 
-  async run() {
+  protected async run(): Promise<void> {
     const self = this
-    const texts = (async function* () {
+    const texts = (async function* (): AsyncGenerator<Text> {
       for await (const input of self.input) {
-        if (input !== FLUSH) self.markStarted()
+        if (input === WaffleSynthesizeStream.FLUSH_SENTINEL) {
+          yield FLUSH
+          continue
+        }
+        self.markStarted()
         yield input
       }
     })()
-    await publish(this, this.#tts, texts)
+    await publish((audio) => this.queue.put(audio), this.abortSignal, this.#tts, texts)
     if (!this.abortSignal.aborted) this.queue.put(tts.SynthesizeStream.END_OF_STREAM)
   }
 }
 
 class WaffleChunkedStream extends tts.ChunkedStream {
   label = 'aniwaffle.ChunkedStream'
-  #tts
+  #tts: WaffleTTS
 
-  constructor(waffle, text, connOptions, abortSignal) {
+  constructor(waffle: WaffleTTS, text: string, connOptions?: APIConnectOptions, abortSignal?: AbortSignal) {
     super(text, waffle, connOptions, abortSignal)
     this.#tts = waffle
   }
 
-  async run() {
-    await publish(this, this.#tts, [this.inputText])
+  protected async run(): Promise<void> {
+    await publish((audio) => this.queue.put(audio), this.abortSignal, this.#tts, [this.inputText])
   }
 }
 
-/** Speak `texts` and put the audio on `stream.queue`, marking the last frame final. */
-async function publish(stream, waffle, texts) {
+/** Speak `texts` and hand the audio to `put`, marking the last frame final. */
+async function publish(put: (audio: tts.SynthesizedAudio) => void, signal: AbortSignal, waffle: WaffleTTS, texts: AsyncIterable<Text> | Iterable<Text>) {
   const requestId = shortuuid()
-  let last
-  if (stream.abortSignal.aborted) return
-  await speak(waffle.takeSocket(), waffle.config, texts, stream.abortSignal, (frame) => {
-    if (last) stream.queue.put({ requestId, segmentId: requestId, frame: last, final: false })
+  let last: AudioFrame | undefined
+  if (signal.aborted) return
+  await speak(waffle.takeSocket(), waffle.config, texts, signal, (frame) => {
+    if (last) put({ requestId, segmentId: requestId, frame: last, final: false })
     last = frame
   })
-  if (last && !stream.abortSignal.aborted) stream.queue.put({ requestId, segmentId: requestId, frame: last, final: true })
+  if (last && !signal.aborted) put({ requestId, segmentId: requestId, frame: last, final: true })
 }
 
-const connect = (config) => new WebSocket(config.url, { headers: { Authorization: `Bearer ${config.apiKey}` } })
+const connect = (config: WaffleConfig) => new WebSocket(config.url, { headers: { Authorization: `Bearer ${config.apiKey}` } })
 
 /** One Waffle request on `ws`. Resolves when the server finishes, or quietly when `signal` aborts. */
-async function speak(ws, config, texts, signal, onFrame) {
+async function speak(ws: WebSocket, config: WaffleConfig, texts: AsyncIterable<Text> | Iterable<Text>, signal: AbortSignal, onFrame: (frame: AudioFrame) => void) {
   const bytes = new AudioByteStream(RATE, config.channels, FRAME)
-  const finished = new Promise((resolve, reject) => {
+  const finished = new Promise<void>((resolve, reject) => {
     ws.on('message', (data) => {
-      const event = JSON.parse(data)
+      const event = JSON.parse(String(data))
       if (event.event === 'audio') {
         for (const frame of bytes.write(Buffer.from(event.audio, 'base64'))) onFrame(frame)
       } else if (event.event === 'finish') {
@@ -153,7 +163,7 @@ async function speak(ws, config, texts, signal, onFrame) {
   signal.addEventListener('abort', abort, { once: true })
   try {
     if (ws.readyState !== WebSocket.OPEN) {
-      await new Promise((resolve, reject) => {
+      await new Promise<void>((resolve, reject) => {
         ws.once('open', resolve)
         finished.catch(reject)
       })
@@ -167,7 +177,8 @@ async function speak(ws, config, texts, signal, onFrame) {
     let sent = ''
     let pending = ''
     let unflushed = ''
-    const sendUpTo = (cut) => {
+    const sendUpTo = (cut: number) => {
+
       const text = pending.slice(0, cut)
       pending = pending.slice(cut)
       if (text) ws.send(JSON.stringify({ event: 'text', text }))

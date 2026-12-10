@@ -32,13 +32,13 @@ On first launch Lumi tells you what's missing; click "Open Settings" and fill in
 - **Ears · Speech recognition:** Soniox, OpenAI or Groq, or none (typing only).
 - **Persona:** by default Lumi answers in short, casual spoken Japanese, whatever language you use. Whatever you write
   here, Lumi also gets the rules for Waffle's emotion tags and the list of tags she can act out on screen
-  (`ACTING_RULES` in `src/main/agent.js`).
+  (`ACTING_RULES` in `src/main/agent.ts`).
 
 Keys are saved in `settings.json` in the app's data folder (`~/Library/Application Support/Lumi/`), readable only by
 your macOS account. Settings shows a saved key only as "Saved".
 
 The app itself is in English or Japanese: use the EN | 日本語 switch at the top right of Settings. On first launch it
-follows your Mac's preferred language. All the app's text is in `src/shared/i18n.js`.
+follows your Mac's preferred language. All the app's text is in `src/shared/i18n.ts`.
 
 ## Using Lumi
 
@@ -55,7 +55,7 @@ follows your Mac's preferred language. All the app's text is in `src/shared/i18n
 
 ## How it works
 
-- `src/main/agent.js`: the conversation. LiveKit Agents JS's `AgentSession` runs inside Electron's main process,
+- `src/main/agent.ts`: the conversation. LiveKit Agents JS's `AgentSession` runs inside Electron's main process,
   without any LiveKit server; the microphone and playback reach the window over IPC. When she is cut off, only the
   part she actually said goes into the conversation history.
   - Push-to-talk with OpenAI or Groq doesn't go through LiveKit's turn handling: these services return text only after
@@ -63,9 +63,9 @@ follows your Mac's preferred language. All the app's text is in `src/shared/i18n
     recognized in one piece when you let go, and the connection is opened when you press the key.
   - Soniox (`stt-rt-v6`) streams words while you talk, so it goes through LiveKit as usual. It is also told the words
     she is saying as they play, to tell her echo apart from you.
-- `src/main/waffle-tts.js`: a Waffle TTS plugin for LiveKit, over Aniwaffle's streaming WebSocket (`/v1/tts/stream`).
+- `src/main/waffle-tts.ts`: a Waffle TTS plugin for LiveKit, over Aniwaffle's streaming WebSocket (`/v1/tts/stream`).
   It sends one finished sentence at a time, each with a flush, and opens the next connection ahead of time.
-- `src/shared/beats.js`: estimates how far she has got at Waffle's pace (a kana is one beat, a kanji two, about 5.5
+- `src/shared/beats.ts`: estimates how far she has got at Waffle's pace (a kana is one beat, a kanji two, about 5.5
   beats a second). Subtitles appear at that pace, an interruption cuts her reply at that point, and her face follows
   the tag she has reached.
 - `src/renderer/character.*`: Lumi's window: transparent, always on top, and clicks go through where she isn't. Her
@@ -79,7 +79,7 @@ follows your Mac's preferred language. All the app's text is in `src/shared/i18n
   - `<whispering>`: she comes a little closer. `<shouting>`: she gets a little bigger.
   - Other tags (sad, angry, sighing, crying…) are acted by her voice only.
 
-  While she talks she makes one of 11 gestures for each sentence (`src/shared/gestures.js`). Greetings get a wave and
+  While she talks she makes one of 11 gestures for each sentence (`src/shared/gestures.ts`). Greetings get a wave and
   goodbyes a big wave; a surprise, a question, talking about herself or an exclamation each have their own gesture;
   other sentences take turns between four plain ones. Each gesture starts and ends in her standing pose, and her
   mouth and eyes are drawn onto her moving face on every frame (`assets/lumi/clips/clips.json`). When she isn't
@@ -90,6 +90,10 @@ follows your Mac's preferred language. All the app's text is in `src/shared/i18n
 
 ## Development
 
+The app is TypeScript. `npm start` compiles `src/` to `dist/` (`npm run build`) and starts Electron; `npm test`
+type-checks everything, then Node 24 runs the tests straight from their `.ts` files. What the windows and the main
+process send each other is typed in `src/shared/ipc.ts`.
+
 Environment variables can stand in for Settings, but only while Settings has no key for that part:
 
 ```bash
@@ -97,7 +101,7 @@ ANIWAFFLE_API_KEY=… DESKTOP_CHARACTER_LLM_PROVIDER=openai DESKTOP_CHARACTER_LL
 ```
 
 - `ANIWAFFLE_URL`: the Aniwaffle server for `ANIWAFFLE_API_KEY` (default `https://aniwaffle.com`).
-- `DESKTOP_CHARACTER_LLM_PROVIDER`: a provider id from `LLM_PROVIDERS` in `src/main/agent.js` (`openai`,
+- `DESKTOP_CHARACTER_LLM_PROVIDER`: a provider id from `LLM_PROVIDERS` in `src/main/agent.ts` (`openai`,
   `anthropic`, `openrouter`, `ollama`, `custom`…). `DESKTOP_CHARACTER_LLM_MODEL` is optional except for `openrouter`,
   `ollama` and `custom`; `DESKTOP_CHARACTER_LLM_BASE_URL` is used only by those three.
 - Speech recognition has no environment variable: without a key in Settings you can only type.

@@ -19,24 +19,29 @@ const MANIFEST_CACHE = "no-cache, max-age=0";
 const MAX_POINTER_ATTEMPTS = 4;
 const MANIFEST = "latest-mac.yml";
 
-export function gcloud(args) {
+/** latest-mac.yml, as electron-builder writes it (parseManifest checks it). */
+interface Manifest { version: string; path: string; sha512: string; files: { url: string; sha512: string; size: number }[] }
+/** A bucket object's `gcloud storage objects describe`. */
+interface ObjectInfo { generation: string | number }
+
+export function gcloud(args: string[]): string {
   const result = spawnSync("gcloud", args, { encoding: "utf8", maxBuffer: 2 * 1024 * 1024 });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(result.stderr || `gcloud exited ${result.status}`);
   return result.stdout;
 }
 
-async function hashStream(stream) {
+async function hashStream(stream: AsyncIterable<Buffer>): Promise<string> {
   const hash = createHash("sha512");
   for await (const chunk of stream) hash.update(chunk);
   return hash.digest("base64");
 }
 
-async function remoteHash(url) {
+async function remoteHash(url: string): Promise<string> {
   const child = spawn("gcloud", ["storage", "cat", url], { stdio: ["ignore", "pipe", "pipe"] });
   let diagnostic = "";
   child.stderr.on("data", (chunk) => { diagnostic = `${diagnostic}${chunk}`.slice(-64 * 1024); });
-  const finished = new Promise((resolve, reject) => {
+  const finished = new Promise<void>((resolve, reject) => {
     child.on("error", reject);
     child.on("close", (code) => code === 0 ? resolve() : reject(new Error(diagnostic || `gcloud exited ${code}`)));
   });
@@ -44,15 +49,15 @@ async function remoteHash(url) {
   return hash;
 }
 
-function notFound(error) {
+function notFound(error: unknown): boolean {
   return /\b404\b|matched no objects|No URLs matched/i.test(String(error));
 }
 
-function preconditionFailed(error) {
+function preconditionFailed(error: unknown): boolean {
   return /\b412\b|conditionNotMet|Precondition Failed/i.test(String(error));
 }
 
-function parseManifest(bytes) {
+function parseManifest(bytes: Buffer): Manifest {
   const manifest = load(bytes.toString());
   if (!manifest || typeof manifest !== "object" || !semver.valid(manifest.version) || semver.prerelease(manifest.version)) {
     throw new Error("The latest feed must contain a stable semantic version.");
@@ -65,10 +70,18 @@ function parseManifest(bytes) {
  * https://docs.cloud.google.com/storage/docs/request-preconditions
  * Every versioned file is uploaded once and never replaced; latest-mac.yml moves only forward, last.
  */
-export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion }, {
+export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion }: {
+  releaseDir: string;
+  bucket?: string;
+  expectedVersion?: string;
+}, {
   run = gcloud,
   hashRemote = remoteHash,
   log = console.info,
+}: {
+  run?: (args: string[]) => string | Promise<string>;
+  hashRemote?: (url: string) => Promise<string>;
+  log?: (message: string) => void;
 } = {}) {
   if (!/^[a-z0-9][a-z0-9._-]+[a-z0-9]$/.test(bucket || "")) throw new Error("A release bucket is required.");
   const localManifestPath = resolve(releaseDir, MANIFEST);
@@ -89,7 +102,7 @@ export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion },
     }
     files.set(file.url, { path, sha512: file.sha512 });
   }
-  if (!files.has(manifest.path) || manifest.sha512 !== files.get(manifest.path).sha512) {
+  if (!files.has(manifest.path) || manifest.sha512 !== files.get(manifest.path)!.sha512) {
     throw new Error("The legacy update path/checksum must match a listed artifact.");
   }
   if (!["zip", "dmg"].every((extension) => [...files.keys()].some((name) => name.endsWith(`.${extension}`)))) {
@@ -104,7 +117,7 @@ export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion },
     files.set(name, { path, sha512: await hashStream(createReadStream(path)) });
   }
 
-  async function describe(url) {
+  async function describe(url: string): Promise<ObjectInfo | null> {
     let value;
     try { value = JSON.parse(await run(["storage", "objects", "describe", url, "--format=json(generation,size)"])); }
     catch (error) { if (notFound(error)) return null; throw error; }
@@ -112,7 +125,7 @@ export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion },
     return value;
   }
 
-  async function verifyExisting(url, info, sha512) {
+  async function verifyExisting(url: string, info: ObjectInfo, sha512: string) {
     if (await hashRemote(`${url}#${info.generation}`) !== sha512) {
       throw new Error(`Immutable artifact already exists with different bytes: ${url}. Bump the version.`);
     }
@@ -177,5 +190,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { values } = parseArgs({ options: {
     "release-dir": { type: "string" }, bucket: { type: "string" }, version: { type: "string" },
   } });
+  if (!values["release-dir"]) throw new Error("--release-dir is required.");
   await publishUpdateFeed({ releaseDir: values["release-dir"], bucket: values.bucket, expectedVersion: values.version });
+
 }
