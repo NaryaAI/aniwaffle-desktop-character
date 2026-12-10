@@ -52,8 +52,9 @@ follows your Mac's preferred language. All the app's text is in `src/shared/i18n
   - OpenAI and Groq only return text after you stop talking, so any sound cuts her off. Use headphones if your
     speakers are on.
 - **Menu bar:** the Lumi icon has Hide / Show Lumi, Settings… and Quit Lumi.
-- **Dock:** clicking Lumi's Dock icon, or opening the app again, brings her back and opens Settings. If her menu bar
-  icon is missing (macOS hides icons that don't fit beside the notch), quit from the Dock icon's menu.
+- **Dock:** Lumi has no Dock icon, so she can stay on top of full-screen apps. While Settings is open, a Dock icon shows
+  (its menu can quit her). Opening the app again from Finder or Spotlight brings her back and opens Settings: use that
+  if her menu bar icon is missing (macOS hides icons that don't fit beside the notch).
 
 
 ## How it works
