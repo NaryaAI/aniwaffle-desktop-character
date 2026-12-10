@@ -152,7 +152,7 @@ ipcMain.on('mode', (_e, next) => setMode(next === 'call' ? 'call' : 'ptt'))
 ipcMain.on('open-settings', () => openSettings())
 ipcMain.handle('mic-access', async () => (process.platform !== 'darwin' || systemPreferences.askForMediaAccess('microphone')))
 
-// window dragging and click-through on transparent pixels (from companion-desk)
+// window dragging and click-through on transparent pixels
 let dragFrom
 ipcMain.on('drag-start', () => { dragFrom = win?.getBounds() })
 ipcMain.on('drag', (_e, dx, dy) => {
@@ -243,7 +243,7 @@ function openSettings() {
   settingsWin.loadURL(page('settings'))
 }
 
-// ---------- updates (installed builds only; updater.cjs, from waffle-vtuber, owns checking and downloading) ----------
+// ---------- updates (installed builds only; updater.cjs owns checking and downloading) ----------
 // Updates check and download in the background; a downloaded one installs when Lumi quits (the menu bar icon's tooltip
 // says so). DESKTOP_CHARACTER_UPDATE_FEED_URL overrides the feed built into the app (package.json build.publish), for
 // testing an installed copy against a local feed.

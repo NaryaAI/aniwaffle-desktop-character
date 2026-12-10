@@ -26,7 +26,7 @@ function showLayer(name, on, onFace = on) {
   $(`face-${name}`).style.opacity = onFace ? 1 : 0
 }
 
-// Mouth by loudness, like Larissa's film pipeline: closed (base) / half (mouth-open) / wide (smile-open).
+// Mouth by loudness: closed (base) / half (mouth-open) / wide (smile-open).
 const HALF = 0.035
 const WIDE = 0.11
 let mouth = 'closed'
@@ -125,7 +125,7 @@ function act(now) {
   }
 }
 
-// ---------- Larissa's gestures (scripts/build-clips.py, src/shared/gestures.js) ----------
+// ---------- gestures (scripts/build-clips.py, src/shared/gestures.js) ----------
 // While she talks she makes one after another, picked for the sentence she is saying; each starts and ends in her rest
 // pose. She also listens when the user starts talking and waves when a call starts or ends. Her mouth and tag eyes are
 // drawn onto the clip's moving face, frame by frame. The next gesture loads in the hidden player while the shown one

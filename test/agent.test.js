@@ -1,6 +1,6 @@
-// The whole voice loop without Electron: real Waffle TTS (dev key), a mock OpenAI-compatible
-// LLM and ASR on localhost, and a fake character window that "plays" audio in real time.
-//   ANIWAFFLE_API_KEY=… ANIWAFFLE_URL=https://dev.aniwaffle.com node --test test/
+// The whole voice loop without Electron: real Waffle TTS, a mock OpenAI-compatible LLM and ASR on localhost, and a
+// fake character window that "plays" audio in real time. Needs an Aniwaffle key (ANIWAFFLE_URL picks another server):
+//   ANIWAFFLE_API_KEY=… node --test test/
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { after, before, test } from 'node:test'

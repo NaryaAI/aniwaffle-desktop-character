@@ -1,10 +1,9 @@
-"""Cut Larissa's motion clips into closed-mouth, transparent clips the window plays as Lumi's gestures.
+"""Cut Lumi's motion clips into closed-mouth, transparent clips the window plays as her gestures.
 
-Sources: animated-waffle branch larissa/aniwaffle-lumi-update-1209, docs/lumi-update/pipeline/clips/<id>-lip.mp4
-(Git LFS; MiniMax-H3, green screen, 3:4, framed like her still src/first.png), copied to assets/lumi-source/clips/.
-P05 is her redo from the 12-09 23:59 commit; Y01 is from her pipeline/parts-faces.json (bigger faces).
-Per frame, the same steps as her pipeline_d.py: track the face from the still (affine), paint the clip's own mouth
-out, lay neutral's closed mouth on, key the green. The result is cropped to the expression canvas (970x1280), so it
+Sources (not in this repository): green-screen clips assets/lumi-source/clips/<id>-lip.mp4 (3:4, framed like the still
+assets/lumi-source/art/still.png) and the expression pictures in assets/lumi-source/art/ (see build-lumi.py).
+Per frame: track the face from the still (affine), paint the clip's own mouth out, lay neutral's closed mouth on, key
+the green. The result is cropped to the expression canvas (970x1280), so it
 sits exactly on the stills, and written as VP9 with alpha to assets/lumi/clips/<name>.webm.
 assets/lumi/clips/clips.json has, per clip and frame, where her face is (canvas -> clip pixels), so the window can lay
 its mouths and eyes on her moving face.
@@ -16,7 +15,7 @@ import numpy as np
 
 SRC = "assets/lumi-source"
 OUT = "assets/lumi/clips"
-# name → Larissa's clip (her action for it, from motion-d-parts.json)
+# gesture name → source clip, and what she does in it
 CLIPS = {
     "listen": "P01",  # blinks in surprise, tilts her head, cups a hand behind her ear
     "hello": "P02",  # lights up and waves beside her face
@@ -31,7 +30,7 @@ CLIPS = {
     "startle": "Y01",  # jolts, blank white eyes for half a second, then cups her ear
 }
 # Not used: Y04 (finger high, star eyes). Her mouth there is open so wide that painting it out leaves a pale smear of
-# teeth, the failure Larissa's README lists for this approach.
+# teeth.
 # P10 waves to its last frame. Frame 54 matches frame 29 (about two frames' change), so she waves up to 54, then
 # goes back from 29 to the first frame: the hand comes down and she ends on the still. The others end on the still.
 ORDER = {"bye": list(range(55)) + list(range(29, -1, -1))}
@@ -41,7 +40,7 @@ OUT_W, OUT_H = 600, 792  # 2x the 300 px she is drawn at
 FACE, HEADBOX = (392, 292, 600, 470), (300, 120, 690, 500)
 X0, Y0, X1, Y1 = 446, 398, 560, 470  # her mouth box
 
-closed = cv2.imread(f"{SRC}/larissa-lumi-update-1209/expr/neutral.png", cv2.IMREAD_UNCHANGED)[:, :, :3].astype(np.float32)
+closed = cv2.imread(f"{SRC}/art/neutral.png", cv2.IMREAD_UNCHANGED)[:, :, :3].astype(np.float32)
 skin = np.median(closed[372:400, 430:470].reshape(-1, 3), 0)
 MASK = np.zeros((AH, AW), np.float32)
 cv2.ellipse(MASK, ((X0 + X1) // 2, (Y0 + Y1) // 2), ((X1 - X0) // 2, (Y1 - Y0) // 2), 0, 0, 360, 1, -1)
@@ -69,7 +68,7 @@ def mouth_line():
 
 
 LINE = mouth_line()
-STILL = cv2.resize(cv2.imread(f"{SRC}/larissa-lumi-update-1209/expr/neutral.png", cv2.IMREAD_UNCHANGED), (OUT_W, OUT_H),
+STILL = cv2.resize(cv2.imread(f"{SRC}/art/neutral.png", cv2.IMREAD_UNCHANGED), (OUT_W, OUT_H),
                    interpolation=cv2.INTER_AREA)
 
 
@@ -89,7 +88,7 @@ def colour_lut(first):
 
 
 def erase_mouth(fr, A, W, H, around):
-    """paint the clip's own mouth out with the skin around it (Larissa's erase_mouth)"""
+    """paint the clip's own mouth out with the skin around it"""
     big = cv2.warpAffine(BIG, A, (W, H), flags=cv2.INTER_NEAREST)
     core = cv2.warpAffine(CORE, A, (W, H), flags=cv2.INTER_NEAREST)
     ys, xs = np.where(big > 0)
@@ -128,8 +127,8 @@ box = lambda b: np.array([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]
 
 
 def track(frames, W, H):
-    """canvas → clip affine for every frame, following her face from the still (Larissa's tracking)"""
-    still = cv2.resize(cv2.imread(f"{SRC}/larissa-lumi-update-1209/src/first.png"), (W, H), interpolation=cv2.INTER_AREA)
+    """canvas → clip affine for every frame, following her face from the still"""
+    still = cv2.resize(cv2.imread(f"{SRC}/art/still.png"), (W, H), interpolation=cv2.INTER_AREA)
     sx, sy = W / 972.0, H / 1296.0
     S0 = np.array([[sx, 0, sx], [0, sy, 0]], np.float32)
     ws = 720.0 / H

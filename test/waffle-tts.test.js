@@ -1,5 +1,5 @@
-// Real request to Aniwaffle. Run with a dev key:
-//   ANIWAFFLE_API_KEY=… ANIWAFFLE_URL=https://dev.aniwaffle.com node --test test/
+// Real request to Aniwaffle (ANIWAFFLE_URL picks another server):
+//   ANIWAFFLE_API_KEY=… node --test test/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { initializeLogger } from '@livekit/agents'

@@ -3,5 +3,5 @@ release/
 dist/
 .DS_Store
 .env
-# Larissa's source art (see README) stays local; the app ships only assets/lumi/
+# source art and clips stay local; the app ships only assets/lumi/
 assets/lumi-source/

@@ -8,8 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 // Publishes a tagged macOS build to the public update feed (gs://<bucket>, read by installed apps through
-// https://storage.googleapis.com/<bucket>, see build.publish in package.json). Ported from waffle-vtuber's
-// .github/scripts/publish-streamer-release.mjs; keep the two in step.
+// https://storage.googleapis.com/<bucket>, see build.publish in package.json).
 // Parse the same feed/version formats as the installed update consumer: its own js-yaml and semver.
 const updaterRequire = createRequire(createRequire(import.meta.url).resolve("electron-updater"));
 const { load } = updaterRequire("js-yaml");
