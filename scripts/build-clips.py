@@ -75,16 +75,13 @@ STILL = cv2.resize(cv2.imread(f"{SRC}/art/neutral.png", cv2.IMREAD_UNCHANGED), (
 def colour_lut(first):
     """The video model draws her about 7-15% darker than the stills, so every gesture would dim her. Per channel,
     map the clip's first frame (her rest pose, on the stills' canvas) onto neutral's colours over the pixels both
-    cover (the stills' alpha tops out at 254), and use that mapping for every frame (the aniwaffle-narrator fix)."""
+    cover (the stills' alpha tops out at 254), and use that mapping for every frame. The mapping is a smooth curve
+    through 9 matched percentiles: matching every level made it steep in the dark navy of her collar and skirt, where
+    it blew the video's faint noise up into green and purple blotches."""
     both = (first[:, :, 3] >= 250) & (STILL[:, :, 3] >= 250)
-    luts = []
-    for k in range(3):
-        src, ref = first[:, :, k][both], STILL[:, :, k][both]
-        sv, sc = np.unique(src, return_counts=True)
-        rv, rc = np.unique(ref, return_counts=True)
-        mapped = np.interp(np.cumsum(sc) / src.size, np.cumsum(rc) / ref.size, rv)
-        luts.append(np.clip(np.interp(np.arange(256), sv, mapped), 0, 255).astype(np.uint8))
-    return luts
+    q = np.linspace(2, 98, 9)
+    return [np.clip(np.interp(np.arange(256), np.percentile(first[:, :, k][both], q), np.percentile(STILL[:, :, k][both], q)),
+                    0, 255).astype(np.uint8) for k in range(3)]
 
 
 def erase_mouth(fr, A, W, H, around):
