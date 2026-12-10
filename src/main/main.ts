@@ -260,6 +260,7 @@ function createCharacter() {
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   })
   win.setAlwaysOnTop(true, 'floating')
+  // Also makes the app Dock-less (needed under `npm start`) and keeps her visible when the app is hidden (⌘H, Hide Others).
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   win.once('ready-to-show', () => win?.showInactive())
   win.on('closed', () => { win = undefined })
@@ -267,8 +268,17 @@ function createCharacter() {
   return win
 }
 
+// Lumi has no Dock icon (LSUIElement in package.json), so she can stay on top of full-screen apps: macOS only allows
+// that for Dock-less apps. Settings shows one while it is open, so the app can be found and quit there even when macOS
+// hides the menu bar icon beside the notch. The activation policy switches at once; app.dock.hide() is ignored for about
+// a second after app.dock.show(), which left the icon behind when Settings closed quickly.
+const showInDock = (shown: boolean) => {
+  if (process.platform === 'darwin') app.setActivationPolicy(shown ? 'regular' : 'accessory')
+}
+
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) return settingsWin.focus()
+  showInDock(true)
   settingsWin = new BrowserWindow({
     width: 560, height: 760, minWidth: 480, minHeight: 520, title: t('settings.window'), show: false,
     backgroundColor: '#f7f9ff',
@@ -281,6 +291,7 @@ function openSettings() {
   })
   settingsWin.removeMenu()
   settingsWin.once('ready-to-show', () => settingsWin?.show())
+  settingsWin.on('closed', () => showInDock(false))
   settingsWin.loadURL(page('settings'))
 }
 
@@ -324,6 +335,7 @@ app.whenReady().then(() => {
   const character = createCharacter()
   character.on('show', updateTray)
   character.on('hide', updateTray)
+  if (missing(effectiveConfig()).length) openSettings() // first launch: setup first, with the Dock icon showing
 
   restartAgent()
   startUpdater()
@@ -338,8 +350,9 @@ app.on('will-quit', () => globalShortcut.unregisterAll())
 
 const showCharacter = () => (win ? win.showInactive() : createCharacter())
 
-// The Dock icon, or opening Lumi again (Finder, Spotlight): bring her back and open Settings. The menu bar icon is not
-// enough on its own: macOS hides menu bar icons that don't fit beside the notch, without telling the app.
+// Opening Lumi again (Finder, Spotlight), or her Dock icon while Settings is open: bring her back and open Settings.
+// The menu bar icon is not enough on its own: macOS hides menu bar icons that don't fit beside the notch, without
+// telling the app.
 function reopen() {
   if (!app.isReady()) return
   showCharacter()
