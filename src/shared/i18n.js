@@ -73,7 +73,6 @@ export const STRINGS = {
     'saved.failed': 'Saved, but Lumi couldn’t start: the error is in her speech bubble.',
     'provider.ollama': 'Ollama (on this computer)',
     'provider.custom': 'Other OpenAI-compatible API',
-    'provider.soniox': 'Soniox (real-time)',
 
     // menu bar menu
     'tray.hide': 'Hide Lumi',
@@ -147,7 +146,6 @@ export const STRINGS = {
     'saved.failed': '保存しましたが、Lumi を起動できませんでした。エラーは吹き出しに出ています。',
     'provider.ollama': 'Ollama（このパソコンで動かす）',
     'provider.custom': 'その他の OpenAI 互換 API',
-    'provider.soniox': 'Soniox（リアルタイム）',
 
     'tray.hide': 'Lumi を隠す',
     'tray.show': 'Lumi を表示',

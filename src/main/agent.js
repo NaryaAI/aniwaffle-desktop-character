@@ -28,7 +28,7 @@ export const LLM_PROVIDERS = {
 }
 
 export const ASR_PROVIDERS = {
-  soniox: { name: 'Soniox (real-time)', model: 'stt-rt-v6' }, // v5 is removed on 2026-12-15
+  soniox: { name: 'Soniox', model: 'stt-rt-v6' }, // v5 is removed on 2026-12-15
   openai: { name: 'OpenAI', model: 'gpt-4o-mini-transcribe' },
   groq: { name: 'Groq', model: 'whisper-large-v3-turbo' },
 }
