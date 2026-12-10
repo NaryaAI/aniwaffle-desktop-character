@@ -1,32 +1,37 @@
-// npm test. The update controller (src/main/updater.cjs) against a fake electron-updater.
-const { test, describe, afterEach, mock } = require('node:test');
-const assert = require('node:assert/strict');
-const { EventEmitter } = require('node:events');
-const { canInstallNow, createUpdater, shouldInstallNow } = require('../src/main/updater.cjs');
+// npm test. The update controller (src/main/updater.ts) against a fake electron-updater.
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { afterEach, describe, mock, test } from 'node:test';
+import { canInstallNow, createUpdater, shouldInstallNow, type UpdaterOptions, type UpdateStatus } from '../src/main/updater.ts';
 
-function deferred() {
-  let resolve, reject;
-  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+// The fakes are loosely typed (any): they stand in for the parts of electron-updater's API the controller uses.
+type AnyFn = (...args: any[]) => any;
+type Fake = AnyFn & { calls: unknown[][]; impl: AnyFn; once: AnyFn[] };
+type Token = ReturnType<typeof cancellationToken>;
+
+function deferred<T = unknown>() {
+  let resolve!: (value: T) => void, reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 }
 
 // Stand-in for vi.fn: records calls, runs queued one-shot implementations first, then the default one.
-function fn(impl = () => undefined) {
-  const f = (...args) => { f.calls.push(args); return (f.once.length ? f.once.shift() : f.impl)(...args); };
+function fn(impl: AnyFn = () => undefined): Fake {
+  const f = ((...args: unknown[]) => { f.calls.push(args); return (f.once.length ? f.once.shift()! : f.impl)(...args); }) as Fake;
   return Object.assign(f, { calls: [], impl, once: [] });
 }
 
 function cancellationToken() {
   let cancelled = false;
-  const callbacks = [];
+  const callbacks: (() => void)[] = [];
   return {
     get cancelled() { return cancelled; },
     cancel: fn(() => { cancelled = true; callbacks.forEach(callback => callback()); }),
-    onCancel(callback) { if (cancelled) callback(); else callbacks.push(callback); },
+    onCancel(callback: () => void) { if (cancelled) callback(); else callbacks.push(callback); },
   };
 }
 
-function result(available = false, version = '1.2.0') {
+function result(available = false, version = '1.2.0'): { isUpdateAvailable: boolean; updateInfo: object; versionInfo: object; cancellationToken?: Token } {
   const updateInfo = { version, files: [], releaseDate: '2026-10-05T00:00:00Z' };
   return { isUpdateAvailable: available, updateInfo, versionInfo: updateInfo, ...(available ? { cancellationToken: cancellationToken() } : {}) };
 }
@@ -41,11 +46,11 @@ function fakeAutoUpdater() {
   });
 }
 
-const services = [];
-function setup(overrides = {}) {
-  const autoUpdater = fakeAutoUpdater(), statuses = [], logs = [];
+const services: ReturnType<typeof createUpdater>[] = [];
+function setup(overrides: Partial<UpdaterOptions> = {}) {
+  const autoUpdater = fakeAutoUpdater(), statuses: UpdateStatus[] = [], logs: string[] = [];
   const updater = createUpdater({
-    autoUpdater, enabled: true, isLive: () => false,
+    autoUpdater: autoUpdater as unknown as UpdaterOptions['autoUpdater'], enabled: true, isLive: () => false,
     onStatus: status => statuses.push(status), onLog: message => logs.push(message),
     ...overrides,
   });
@@ -56,9 +61,12 @@ function setup(overrides = {}) {
 async function flush() { for (let index = 0; index < 15; index++) await Promise.resolve(); }
 // vi.useFakeTimers / advanceTimersByTimeAsync: fake time moves a millisecond at a time, promises settle in between.
 const useFakeTimers = () => mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
-async function advance(ms) { for (let step = 0; step < ms; step++) { mock.timers.tick(1); await flush(); } }
-const like = (actual, expected) => { for (const [key, value] of Object.entries(expected)) assert.deepEqual(actual[key], value, key); };
-async function makeReady(context) {
+async function advance(ms: number) { for (let step = 0; step < ms; step++) { mock.timers.tick(1); await flush(); } }
+const like = (actual: object, expected: object) => {
+  for (const [key, value] of Object.entries(expected)) assert.deepEqual((actual as Record<string, unknown>)[key], value, key);
+};
+async function makeReady(context: ReturnType<typeof setup>) {
+
   context.autoUpdater.checkForUpdates.impl = async () => result(true);
   await context.updater.check();
   await flush();
@@ -118,7 +126,7 @@ describe('installation policy', () => {
     context.autoUpdater.quitAndInstall.once.push(() => { throw new Error('installer could not launch'); });
     assert.equal(context.updater.installNow(), false);
     like(context.updater.status, { state: 'ready', version: '1.2.0', progress: 1, canInstallNow: true });
-    assert.match(context.updater.status.detail, /Please try again/);
+    assert.match(context.updater.status.detail ?? '', /Please try again/);
     assert.equal(context.updater.installNow(), true);
   });
 
@@ -174,7 +182,7 @@ describe('checks and retry ownership', () => {
     check.reject(new Error('net::ERR_NAME_NOT_RESOLVED'));
     like(await second, { state: 'error', detail: 'Couldn’t check for updates. Try again later.' });
     assert.match(context.logs.join('\n'), /ERR_NAME_NOT_RESOLVED/);
-    assert.doesNotMatch(context.updater.status.detail, /ERR_NAME_NOT_RESOLVED/);
+    assert.doesNotMatch(context.updater.status.detail ?? '', /ERR_NAME_NOT_RESOLVED/);
   });
 
   test('keeps background metadata failures quiet', async () => {
@@ -277,7 +285,7 @@ describe('checks and retry ownership', () => {
     const late = result(true);
     raw.resolve(late);
     await flush();
-    assert.equal(late.cancellationToken.cancelled, true);
+    assert.equal(late.cancellationToken!.cancelled, true);
     assert.equal(context.autoUpdater.downloadUpdate.calls.length, 0);
     assert.equal(context.updater.status.state, 'error');
     await advance(20);
@@ -371,9 +379,9 @@ describe('download recovery', () => {
     await advance(40);
     context.autoUpdater.emit('download-progress', { percent: 10 });
     await advance(40);
-    assert.equal(first.cancellationToken.cancelled, false);
+    assert.equal(first.cancellationToken!.cancelled, false);
     await advance(10);
-    assert.equal(first.cancellationToken.cancelled, true);
+    assert.equal(first.cancellationToken!.cancelled, true);
     context.autoUpdater.emit('update-downloaded', { version: '1.2.0' });
     assert.equal(context.updater.status.state, 'error');
     await advance(20);
@@ -435,7 +443,7 @@ describe('disposal', () => {
     });
     await context.updater.check();
     context.updater.stop();
-    assert.equal(info.cancellationToken.cancelled, true);
+    assert.equal(info.cancellationToken!.cancelled, true);
     const count = context.statuses.length;
     await flush();
     assert.equal(context.statuses.length, count);

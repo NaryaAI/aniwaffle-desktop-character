@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { actingAt, cutAt, reachedIn } from '../src/shared/beats.js'
+import { actingAt, cutAt, reachedIn } from '../src/shared/beats.ts'
 
 test('acting follows the words she has said', () => {
   const text = 'ねえ、<surprised>えっ、ほんと？</surprised>[laughing]<happy>やった！</happy>'
-  const at = (said) => actingAt(text, said)
+  const at = (said: string) => actingAt(text, said)
+
   assert.deepEqual(at(''), { spans: [], sounds: [] })
   assert.deepEqual(at('ねえ'), { spans: ['surprised'], sounds: [] }) // the span opens as its first word starts
   assert.deepEqual(at('ねえ、<surprised>えっ'), { spans: ['surprised'], sounds: [] })

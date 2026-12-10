@@ -1,0 +1,18 @@
+{
+  // Type-checks everything (npm test runs it). Node runs the .ts tests and scripts directly by stripping types,
+  // so only erasable syntax is allowed; tsconfig.build.json compiles src/ to dist/ for Electron.
+  "compilerOptions": {
+    "target": "es2024",
+    "module": "nodenext",
+    "lib": ["es2024", "dom"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "test", ".github/scripts"]
+}

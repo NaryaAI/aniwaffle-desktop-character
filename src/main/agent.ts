@@ -1,21 +1,35 @@
 // LiveKit Agents in the Electron main process, with no LiveKit server: the session hears the
 // microphone and plays its voice through the character window, over IPC.
-import { initializeLogger, voice } from '@livekit/agents'
+import { initializeLogger, type APIConnectOptions, type llm, voice } from '@livekit/agents'
 import * as anthropic from '@livekit/agents-plugin-anthropic'
 import * as openai from '@livekit/agents-plugin-openai'
 import * as soniox from '@livekit/agents-plugin-soniox'
 import { AudioFrame, AudioResampler } from '@livekit/rtc-node'
-import { cutAt } from '../shared/beats.js'
-import { WaffleTTS } from './waffle-tts.js'
-import { translator } from '../shared/i18n.js'
+import { ReadableStream, type ReadableStreamDefaultController } from 'node:stream/web' // the global one, typed for Node
+
+import { cutAt } from '../shared/beats.ts'
+import { translator, type Translate } from '../shared/i18n.ts'
+import type { AniwaffleSettings, AsrSettings, FromPage, LlmProvider, LlmSettings, Mode, SendToPage, Voice } from '../shared/ipc.ts'
+import { WaffleTTS } from './waffle-tts.ts'
+
+/** What a session runs with: the settings, with the keys. */
+export interface AgentConfig {
+  aniwaffle: AniwaffleSettings & { apiKey: string }
+  llm: LlmSettings & { apiKey: string }
+  asr: AsrSettings & { apiKey: string }
+  persona: string
+}
 
 // TextOutput is not in the package's public exports. Loaded by URL, it is the same module
 // instance the framework uses inside.
-const { TextOutput } = await import(new URL('./voice/io.js', import.meta.resolve('@livekit/agents')).href)
+type TextOutputBase = NonNullable<voice.AgentSession['output']['transcription']>
+const { TextOutput } = (await import(new URL('./voice/io.js', import.meta.resolve('@livekit/agents')).href)) as {
+  TextOutput: abstract new () => TextOutputBase
+}
 
 initializeLogger({ pretty: false, level: process.env.DESKTOP_CHARACTER_LOG_LEVEL ?? 'warn' })
 
-export const LLM_PROVIDERS = {
+export const LLM_PROVIDERS: Record<string, LlmProvider> = {
   openai: { name: 'OpenAI', model: 'gpt-4.1-mini' },
   anthropic: { name: 'Anthropic', model: 'claude-haiku-5-5' },
   gemini: { name: 'Google Gemini', model: 'gemini-3.5-flash', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/' },
@@ -27,13 +41,13 @@ export const LLM_PROVIDERS = {
   custom: { name: 'Other OpenAI-compatible API', model: '', baseURL: '', ownUrl: true },
 }
 
-export const ASR_PROVIDERS = {
+export const ASR_PROVIDERS: Record<string, { name: string; model: string }> = {
   soniox: { name: 'Soniox', model: 'stt-rt-v6' }, // v5 is removed on 2026-12-15
   openai: { name: 'OpenAI', model: 'gpt-4o-mini-transcribe' },
   groq: { name: 'Groq', model: 'whisper-large-v3-turbo' },
 }
 
-export const WAFFLE_MODELS = {
+export const WAFFLE_MODELS: Record<string, string> = {
   'waffle:0.1-preview': 'Waffle Mono 0.1 Preview',
   'waffle:0.1-flash-preview': 'Waffle Mono Flash 0.1 Preview',
   'waffle:0.1-stereo-preview': 'Waffle Stereo 0.1 Preview',
@@ -44,7 +58,7 @@ You are bright, curious and a little nosy, and you always sound like you're havi
 Whatever language the user speaks, reply in casual spoken Japanese, short (1 to 3 sentences).`
 
 /** Appended to the persona so the LLM performs its lines with Waffle tags (aniwaffle.com/docs/emotion-tags). */
-export function waffleTagRules({ stereo = false } = {}) {
+export function waffleTagRules({ stereo = false } = {}): string {
   const example = '<surprised><whispering>えっ、ほんとに？</whispering></surprised>'
   return [
     'You are speaking out loud as a character on the user\'s desktop. Your reply goes straight to Waffle TTS, which performs these tags. Use them so your lines sound acted, not read.',
@@ -69,7 +83,7 @@ export function waffleTagRules({ stereo = false } = {}) {
 }
 
 /**
- * What her drawn face and body do with the tags (src/renderer/character.js, src/shared/gestures.js), so she uses them
+ * What her drawn face and body do with the tags (src/renderer/character.ts, src/shared/gestures.ts), so she uses them
  * where they show. Always sent, whatever persona the user wrote.
  */
 export const ACTING_RULES = [
@@ -83,7 +97,7 @@ export const ACTING_RULES = [
   'You also wave when you greet (やっほー, こんにちは) or say goodbye (またね, バイバイ), and lean in with your head tilted when you ask something.',
 ].join('\n')
 
-function makeLLM({ provider, apiKey, model, baseURL }) {
+function makeLLM({ provider, apiKey, model, baseURL }: AgentConfig['llm']) {
   const preset = LLM_PROVIDERS[provider] ?? LLM_PROVIDERS.custom
   model ||= preset.model
   if (provider === 'anthropic') return new anthropic.LLM({ apiKey, model })
@@ -96,13 +110,15 @@ function makeLLM({ provider, apiKey, model, baseURL }) {
  * through the speakers is not taken for the user's while the user talking over her still is.
  */
 class SonioxHearingHerself extends soniox.STT {
-  stream(options) {
+  current: soniox.SpeechStream | undefined
+
+  stream(options?: { connOptions?: APIConnectOptions }): soniox.SpeechStream {
     this.current = super.stream(options)
     return this.current
   }
 }
 
-function makeSTT({ provider, apiKey, language, model, baseURL }, { batch = false } = {}) {
+function makeSTT({ provider, apiKey, language, model, baseURL }: AgentConfig['asr'], { batch = false } = {}) {
   if (provider === 'soniox') {
     const languageHints = language ? [language] : ['ja', 'en']
     return new SonioxHearingHerself({ apiKey, model: ASR_PROVIDERS.soniox.model, languageHints, enableAgentTextInput: true, ...(baseURL ? { baseUrl: baseURL } : {}) })
@@ -119,23 +135,23 @@ function makeSTT({ provider, apiKey, language, model, baseURL }, { batch = false
 
 /** Microphone frames from the renderer: 48 kHz mono Int16, resampled to 24 kHz like the console IO. */
 class IpcAudioInput extends voice.AudioInput {
-  #controller
+  #controller: ReadableStreamDefaultController<AudioFrame> | undefined
   #resampler = new AudioResampler(48000, 24000, 1)
   #on = true
 
   constructor() {
     super()
-    this.multiStream.addInputStream(new ReadableStream({ start: (controller) => { this.#controller = controller } }))
+    this.multiStream.addInputStream(new ReadableStream<AudioFrame>({ start: (controller) => { this.#controller = controller } }))
   }
 
   /** `session.input.setAudioEnabled()` lands here: frames are dropped while the mic is off. */
-  setAttached(on) {
+  setAttached(on: boolean): void {
     this.#on = on
   }
 
-  push(pcm) {
+  push(pcm: Int16Array): void {
     if (!this.#on) return
-    for (const frame of this.#resampler.push(new AudioFrame(pcm, 48000, 1, pcm.length))) this.#controller.enqueue(frame)
+    for (const frame of this.#resampler.push(new AudioFrame(pcm, 48000, 1, pcm.length))) this.#controller?.enqueue(frame)
   }
 }
 
@@ -145,15 +161,15 @@ class IpcAudioInput extends voice.AudioInput {
  */
 class IpcTextOutput extends TextOutput {
   current = { text: '' }
-  #send
+  #send: SendToPage
   #ended = true
 
-  constructor(send) {
+  constructor(send: SendToPage) {
     super()
     this.#send = send
   }
 
-  async captureText(text) {
+  async captureText(text: string | voice.TimedString): Promise<void> {
     if (this.#ended) {
       this.current = { text: '' } // replies run one at a time, so this is the one being spoken
       this.#ended = false
@@ -163,7 +179,7 @@ class IpcTextOutput extends TextOutput {
     this.#send('agent:text', delta)
   }
 
-  flush() {
+  flush(): void {
     this.#ended = true
     this.#send('agent:flush')
   }
@@ -178,19 +194,19 @@ let segments = 0
  */
 class IpcAudioOutput extends voice.AudioOutput {
   #seg = 0
-  #send
-  #text
+  #send: SendToPage
+  #text: IpcTextOutput
   #open = false
-  #unfinished = new Map() // seg -> the reply it speaks
-  #drained = []
+  #unfinished = new Map<number, { text: string }>() // seg -> the reply it speaks
+  #drained: (() => void)[] = []
 
-  constructor(send, text) {
+  constructor(send: SendToPage, text: IpcTextOutput) {
     super(48000, undefined, { pause: true })
     this.#send = send
     this.#text = text
   }
 
-  async captureFrame(frame) {
+  async captureFrame(frame: AudioFrame): Promise<void> {
     await super.captureFrame(frame)
     if (!this.#open) {
       this.#open = true
@@ -200,23 +216,23 @@ class IpcAudioOutput extends voice.AudioOutput {
     this.#send('audio:frame', { seg: this.#seg, channels: frame.channels, pcm: frame.data.slice() })
   }
 
-  flush() {
+  flush(): void {
     super.flush()
     if (!this.#open) return
     this.#open = false
     this.#send('audio:flush', { seg: this.#seg })
   }
 
-  clearBuffer() {
+  clearBuffer(): void {
     this.#open = false
     if (this.#unfinished.size) this.#send('audio:clear')
   }
 
-  pause() { this.#send('audio:pause') }
-  resume() { this.#send('audio:resume') }
+  pause(): void { this.#send('audio:pause') }
+  resume(): void { this.#send('audio:resume') }
 
   /** The renderer finished a segment, or stopped it early. */
-  played({ seg, ms, interrupted }) {
+  played({ seg, ms, interrupted }: FromPage['played'][0]): void {
     const reply = this.#unfinished.get(seg)
     if (!reply) return
     this.#unfinished.delete(seg)
@@ -230,12 +246,12 @@ class IpcAudioOutput extends voice.AudioOutput {
   }
 
   /** Resolves once the window has reported every segment it was given. */
-  drained() {
+  drained(): Promise<void> {
     return this.#unfinished.size ? new Promise((resolve) => this.#drained.push(resolve)) : Promise.resolve()
   }
 
   /** The renderer (re)loaded: whatever it was playing is gone. */
-  reset() {
+  reset(): void {
     this.#open = false
     for (const seg of [...this.#unfinished.keys()]) this.played({ seg, ms: 0, interrupted: true })
   }
@@ -248,14 +264,14 @@ class IpcAudioOutput extends voice.AudioOutput {
  * and add whatever is missing.
  */
 class Character extends voice.Agent {
-  #audio
+  #audio: IpcAudioOutput
 
-  constructor(options, audio) {
+  constructor(options: voice.AgentOptions<unknown>, audio: IpcAudioOutput) {
     super(options)
     this.#audio = audio
   }
 
-  async llmNode(chatCtx, toolCtx, modelSettings) {
+  async llmNode(chatCtx: llm.ChatContext, toolCtx: llm.ToolContext, modelSettings: voice.ModelSettings) {
     await this.#audio.drained()
     await new Promise((resolve) => setTimeout(resolve))
     for (const item of this.chatCtx.items) if (!chatCtx.getById(item.id)) chatCtx.insert(item)
@@ -263,9 +279,10 @@ class Character extends voice.Agent {
   }
 }
 
-const describe = (ev, t) => {
-  const error = ev.error?.error ?? ev.error
-  const where = ['stt', 'llm', 'tts'].find((w) => String(ev.error?.type ?? '').split('_')[0] === w)
+const describe = (ev: voice.ErrorEvent | voice.CloseEvent, t: Translate) => {
+  const failure = ev.error as { type?: string; error?: Error } | null // an STT/LLM/TTS error wraps the Error
+  const error = (failure?.error ?? failure) as Error | null
+  const where = ['stt', 'llm', 'tts'].find((w) => String(failure?.type ?? '').split('_')[0] === w)
   return `${where ? `${t(`where.${where}`)}: ` : ''}${error?.message ?? String(error)}`
 }
 
@@ -273,7 +290,11 @@ const describe = (ev, t) => {
  * Start a session. `mode` is 'ptt' (the user holds a key to talk; typing always works) or
  * 'call' (hands-free: the framework decides when the user is done and lets them cut in).
  */
-export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', chatCtx, t = translator('en') }, send, onClose) {
+export async function createAgent(
+  { aniwaffle, llm, asr, persona, mode = 'ptt', chatCtx, t = translator('en') }: AgentConfig & { mode?: Mode; chatCtx?: llm.ChatContext; t?: Translate },
+  send: SendToPage,
+  onClose?: (reason: string) => void,
+) {
   const input = new IpcAudioInput()
   const text = new IpcTextOutput(send)
   const audio = new IpcAudioOutput(send, text)
@@ -315,11 +336,11 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
   session.on(Ev.Close, (ev) => { if (!closing) onClose?.(ev.error ? describe(ev, t) : ev.reason) })
 
   // A closed session throws; show it instead of crashing the main process.
-  const guard = (action) => {
+  const guard = (action: () => void) => {
     try {
       action()
     } catch (error) {
-      send('agent:error', error.message)
+      send('agent:error', (error as Error).message)
     }
   }
 
@@ -329,8 +350,8 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
   if (mode !== 'call') session.input.setAudioEnabled(false)
   waffle.prewarm()
 
-  let held // the frames of a push-to-talk press, when recognized in one piece (batch)
-  let heldResampler // to 16 kHz, what Whisper hears anyway: a third of the upload, about 0.5 s instead of 1.2–1.5 s on Groq
+  let held: AudioFrame[] | undefined // the frames of a push-to-talk press, when recognized in one piece (batch)
+  let heldResampler: AudioResampler | undefined // to 16 kHz, what Whisper hears anyway: a third of the upload, about 0.5 s instead of 1.2–1.5 s on Groq
   let presses = 0
   function holdStart() {
     presses++
@@ -344,17 +365,17 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
     guard(() => session.interrupt())
   }
   async function holdEnd() {
-    const frames = held && [...held, ...heldResampler.flush()]
+    const frames = held && [...held, ...heldResampler!.flush()]
     held = undefined
     const press = presses
     if (!frames || frames.reduce((n, f) => n + f.samplesPerChannel, 0) < 16000 * 0.3) return // a tap, not speech
     try {
-      const text = (await stt.recognize(frames)).alternatives?.[0]?.text?.trim() ?? ''
+      const text = (await stt!.recognize(frames)).alternatives?.[0]?.text?.trim() ?? ''
       if (press !== presses || closing) return // pressed again meanwhile: that press wins
       send('user:text', { text, final: true })
       if (text) guard(() => session.generateReply({ userInput: text }))
     } catch (error) {
-      send('agent:error', `${t('where.stt')}: ${error.message}`)
+      send('agent:error', `${t('where.stt')}: ${(error as Error).message}`)
     }
   }
 
@@ -363,19 +384,20 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
     mode,
     /** The conversation so far, to carry into the next session. */
     history: () => character.chatCtx.copy({ excludeInstructions: true, excludeEmptyMessage: true, excludeHandoff: true, excludeConfigUpdate: true }),
-    mic: (pcm) => (held ? held.push(...heldResampler.push(new AudioFrame(pcm, 48000, 1, pcm.length))) : input.push(pcm)),
-    played: (ev) => audio.played(ev),
+    mic: (pcm: Int16Array) => (held ? held.push(...heldResampler!.push(new AudioFrame(pcm, 48000, 1, pcm.length))) : input.push(pcm)),
+    played: (ev: FromPage['played'][0]) => audio.played(ev),
     rendererReset: () => audio.reset(),
     prewarm: () => waffle.prewarm(),
     /** Her words as her voice plays them (`end` once the reply is done or cut off), for Soniox's agent text. */
-    spoken({ text = '', end = false }) {
-      if (!stt?.current) return
+    spoken({ text = '', end = false }: FromPage['spoken'][0]) {
+      const stream = stt instanceof SonioxHearingHerself ? stt.current : undefined
+      if (!stream) return
       try {
-        stt.current.pushAgentText(text, end ? { endOfSegment: true } : {})
+        stream.pushAgentText(text, end ? { endOfSegment: true } : {})
       } catch {} // not connected yet: dropped, as the plugin does
     },
     /** Push-to-talk, following LiveKit's push_to_talk example. */
-    ptt(down) {
+    ptt(down: boolean) {
       if (batch) return down ? holdStart() : holdEnd()
       guard(() => {
         if (down) {
@@ -389,7 +411,7 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
         }
       })
     },
-    say(text) {
+    say(text: string) {
       guard(() => {
         session.interrupt()
         session.generateReply({ userInput: text })
@@ -410,10 +432,11 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
 }
 
 /** Voices this Aniwaffle key can use: [{ id, name }]. */
-export async function listVoices({ baseUrl = 'https://aniwaffle.com', apiKey }) {
+export async function listVoices({ baseUrl = 'https://aniwaffle.com', apiKey }: { baseUrl?: string; apiKey: string }): Promise<Voice[]> {
   const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/v1/voices`, { headers: { Authorization: `Bearer ${apiKey}` } })
   if (res.status === 401) throw Object.assign(new Error('Aniwaffle key is invalid'), { key: 'error.awKeyInvalid' })
   if (!res.ok) throw new Error(`Aniwaffle ${res.status}`)
-  const { voices } = await res.json()
+  const { voices } = (await res.json()) as { voices: Voice[] }
   return voices.map(({ id, name }) => ({ id, name }))
+
 }

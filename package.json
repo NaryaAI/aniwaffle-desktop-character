@@ -5,11 +5,15 @@
   "private": true,
   "description": "Lumi, the Aniwaffle mascot, as a desktop character you can talk to.",
   "type": "module",
-  "main": "src/main/main.js",
+  "main": "dist/main/main.js",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "start": "electron .",
-    "test": "node --test --test-force-exit --test-concurrency=1 test/*.test.js test/*.test.cjs",
-    "dist:mac": "electron-builder --mac --publish never",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/renderer/*.html src/renderer/*.css dist/renderer/",
+    "start": "npm run build && electron .",
+    "test": "tsc -p tsconfig.json && node --test --test-force-exit --test-concurrency=1 test/*.test.ts",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
     "postinstall": "patch-package"
   },
   "dependencies": {
@@ -22,9 +26,12 @@
     "ws": "^8.18.3"
   },
   "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/ws": "8.18.2",
     "electron": "45.2.3",
     "electron-builder": "^26.18.0",
-    "patch-package": "8.0.1"
+    "patch-package": "8.0.1",
+    "typescript": "7.0.2"
   },
   "build": {
     "appId": "ai.narya.aniwaffle-desktop-character",
@@ -35,7 +42,7 @@
     },
     "files": [
       "package.json",
-      "src/**",
+      "dist/**",
       "assets/lumi/**",
       "THIRD_PARTY_NOTICES.md"
     ],
