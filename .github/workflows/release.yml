@@ -1,7 +1,7 @@
 name: Release macOS app
 
 # A tag vX.Y.Z equal to the package.json version, on main, builds an arm64 DMG and ZIP, signed and notarized with the
-# repository's Apple secrets (same names as companion-desk), puts the build on the update feed
+# repository's Apple secrets, puts the build on the update feed
 # (gs://aniwaffle-desktop-character-releases) that installed copies update from, and publishes the DMG as a GitHub Release.
 # vX.Y.Z-beta.N → GitHub pre-release only; the update feed carries stable versions only.
 # Manual runs build unsigned and publish nothing.

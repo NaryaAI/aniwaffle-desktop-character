@@ -1,15 +1,14 @@
-"""Cut Lumi's layers from Larissa's expression sheet (animated-waffle branch
-larissa/aniwaffle-lumi-update-1209, docs/lumi-update/assets/expr, 970x1280, one canvas).
+"""Cut Lumi's layers from her expression pictures: assets/lumi-source/art/<name>.png, 970x1280, all on one canvas
+(not in this repository).
 
-base = neutral. Mouth boxes and the closed/half/wide choice follow her pipeline_d.py
-(closed = neutral, half = mouth-open, wide = smile-open). Blink = proud's closed eyes. The tag faces take only eyes, brows and blush (her mouth still follows the voice):
-proud, surprised, and the bigger laugh, sparkle, startled (library/expressions in her 12-09 23:59 commit).
+base = neutral. Mouths: closed = neutral, half = mouth-open, wide = smile-open. Blink = proud's closed eyes. The tag
+faces take only eyes, brows and blush (her mouth still follows the voice): proud, surprised, laugh, sparkle, startled.
 Run: python3 scripts/build-lumi.py  (needs Pillow and numpy)"""
 import json
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-SRC = "assets/lumi-source/larissa-lumi-update-1209/expr"
+SRC = "assets/lumi-source/art"
 OUT = "assets/lumi"
 load = lambda n: np.asarray(Image.open(f"{SRC}/{n}.png").convert("RGBA")).astype(np.float32)
 neutral = load("neutral")
@@ -42,7 +41,7 @@ def eyes(name):
     return np.asarray(grown.filter(ImageFilter.GaussianBlur(3))) / 255 * (1 - ellipse((440, 382, 576, 486), 4))
 
 
-mouth = ellipse((446, 398, 560, 470), 5)                    # Larissa's mouth box
+mouth = ellipse((446, 398, 560, 470), 5)                    # her mouth box
 Image.fromarray(neutral.astype(np.uint8)).save(f"{OUT}/neutral.webp", lossless=True)
 boxes = {"size": [W, H], "mouth-open": layer("mouth-open", mouth), "smile-open": layer("smile-open", mouth),
          **{name: layer(name, eyes(name)) for name in ("proud", "surprised", "laugh", "sparkle", "startled")}}

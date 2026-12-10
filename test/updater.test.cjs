@@ -1,5 +1,4 @@
-// npm test. The update controller (src/main/updater.cjs) against a fake electron-updater. Ported from waffle-vtuber's
-// streamer-assistant electron/updater.test.ts (vitest → node:test, same cases); keep the two in step.
+// npm test. The update controller (src/main/updater.cjs) against a fake electron-updater.
 const { test, describe, afterEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
@@ -94,7 +93,7 @@ describe('installation policy', () => {
     assert.equal(context.autoUpdater.quitAndInstall.calls.length, 0);
   });
 
-  test('installs on quit only when asked to (Lumi asks, like the Viewer)', () => {
+  test('installs on quit only when asked to (Lumi asks)', () => {
     assert.equal(setup({ autoInstallOnAppQuit: true }).autoUpdater.autoInstallOnAppQuit, true);
   });
 
