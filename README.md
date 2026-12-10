@@ -1,4 +1,4 @@
-# Lumi desktop character
+# Aniwaffle Desktop Character Demo
 
 Lumi, Aniwaffle's mascot, lives in the bottom-right corner of your screen. You can type to her or talk to her. Her voice
 is Aniwaffle's Waffle TTS; the LLM and the speech recognition are services you pick and pay for with your own keys. The
