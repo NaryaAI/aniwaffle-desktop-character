@@ -1,0 +1,93 @@
+:root {
+  --blue: #6f8cff;
+  --blue-soft: #eef2ff;
+  --pink: #ff7fb0;
+  --ink: #2b3150;
+  --muted: #7b84a6;
+  --line: #dfe6ff;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "PingFang SC", "Noto Sans JP", sans-serif;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+#stage { position: relative; height: 100%; }
+
+#character {
+  position: absolute; left: 20px; bottom: 0; width: 300px; aspect-ratio: 970 / 1280;
+  animation: breathe 4.8s ease-in-out infinite; transform-origin: 50% 100%;
+  transition: scale .3s ease-out, rotate .35s ease-out;
+  /* The window cuts her off at the knees: soften just that edge (the last ~24 px; the skirt's hem is at 91 %). */
+  mask-image: linear-gradient(to bottom, #000 94%, transparent);
+}
+/* Held while she says a span; one-shot moves animate `translate` from character.js. */
+#character.whisper { scale: 1.035; }
+#character.shout { scale: 1.07; }
+#character.shy { rotate: -3deg; }
+@media (prefers-reduced-motion: reduce) { #character.whisper, #character.shout, #character.shy { scale: none; rotate: none; } }
+#character img { position: absolute; display: block; pointer-events: none; }
+#base { inset: 0; width: 100%; height: 100%; }
+/* Larissa's gestures, cut to the same canvas as the stills; the stills hide while one is fully shown. */
+#character video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .15s; pointer-events: none; }
+#character video.shown { opacity: 1; }
+#character.clip > img { visibility: hidden; }
+/* Her mouths and tag eyes on a gesture's moving face; character.js places them frame by frame. */
+#face { position: absolute; inset: 0; z-index: 100000; display: none; pointer-events: none; }
+#character.clip #face { display: block; }
+#face img { left: 0; top: 0; transform-origin: 0 0; }
+.layer { opacity: 0; height: auto; }
+@keyframes breathe { 50% { transform: translateY(-3px) scaleY(1.004); } }
+
+#bubble, #notice {
+  position: absolute; left: 14px; right: 14px;
+  background: rgb(255 255 255 / 0.95); border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: 0 8px 28px rgb(80 110 200 / 0.18); padding: 10px 14px;
+  opacity: 0; transform: translateY(4px); transition: opacity .25s, transform .25s; pointer-events: none;
+}
+/* Just above her head, the tail at her face: she is 300 × 396 px at the bottom, her hair 10 px below the image's top. */
+#bubble { bottom: 404px; }
+#bubble.shown, #notice.shown { opacity: 1; transform: none; pointer-events: auto; }
+#bubble::after {
+  content: ""; position: absolute; left: 150px; bottom: -8px; width: 14px; height: 14px; background: inherit;
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg);
+}
+#say { margin: 0; font-size: 15px; line-height: 1.55; max-height: 7.75em; overflow-y: auto; white-space: pre-wrap; }
+#say:empty { display: none; }
+#bubble.thinking #say:empty { display: block; }
+#bubble.thinking #say:empty::before { content: "・・・"; color: var(--blue); letter-spacing: 2px; animation: dots 1s steps(3) infinite; }
+@keyframes dots { 0% { opacity: .35; } 50% { opacity: 1; } }
+#heard { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+#heard:empty { display: none; }
+#bubble.error #say { color: #c2416b; }
+
+#notice { bottom: 66px; z-index: 2; }
+#notice p { margin: 0 0 8px; line-height: 1.5; }
+#notice button { border: 0; border-radius: 999px; background: var(--blue); color: white; padding: 6px 14px; font: inherit; cursor: pointer; }
+
+#bar {
+  position: absolute; left: 14px; right: 14px; bottom: 6px; height: 46px; z-index: 3;
+  display: flex; align-items: center; gap: 4px; padding: 0 6px 0 18px;
+  background: rgb(255 255 255 / 0.93); border: 1px solid var(--line); border-radius: 999px;
+  box-shadow: 0 6px 22px rgb(80 110 200 / 0.2);
+  opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s, border-color .2s; pointer-events: none;
+}
+#stage.active #bar { opacity: 1; transform: none; pointer-events: auto; }
+#bar button {
+  flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent; color: var(--blue);
+  display: grid; place-items: center; cursor: pointer; transition: background .15s, color .15s;
+}
+#bar button:hover { background: var(--blue-soft); }
+#bar button:disabled { color: #c3c9de; cursor: default; background: transparent; }
+#bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#text {
+  flex: 1; min-width: 0; height: 32px; border: 0; outline: none; background: transparent; font: inherit; color: var(--ink);
+  user-select: text;
+}
+#text::placeholder { color: #a6aecb; }
+
+#stage.talking #bar { border-color: var(--blue); animation: pulse 1.2s ease-in-out infinite; }
+#stage.talking #text::placeholder { color: var(--blue); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px rgb(111 140 255 / 0.25); } }
+#stage.call #call { background: var(--pink); color: white; }
+#stage.call #call svg { transform: rotate(135deg); }
+#stage.call.hearing #call { animation: pulse 1.2s ease-in-out infinite; }

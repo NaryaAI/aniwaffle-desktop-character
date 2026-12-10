@@ -1,0 +1,67 @@
+diff --git a/node_modules/electron-updater/out/electronHttpExecutor.js b/node_modules/electron-updater/out/electronHttpExecutor.js
+index 0ae9e1126e1dc136977914ef1bfd46709fc9db1b..181f4eeefe4b4bdcfed0daa8f22dbe6a8b3e0231 100644
+--- a/node_modules/electron-updater/out/electronHttpExecutor.js
++++ b/node_modules/electron-updater/out/electronHttpExecutor.js
+@@ -61,6 +61,62 @@ class ElectronHttpExecutor extends builder_util_runtime_1.HttpExecutor {
+         }
+         return request;
+     }
++    doApiRequest(options, cancellationToken, requestProcessor, redirectCount = 0) {
++        // Metadata must finish, even when a broken endpoint trickles bytes and
++        // keeps an idle timer alive. Downloads use their separate idle policy.
++        const timer = setTimeout(() => cancellationToken.cancel(), options.timeout ?? 60 * 1000);
++        timer.unref?.();
++        return Promise.resolve()
++            .then(() => super.doApiRequest(options, cancellationToken, requestProcessor, redirectCount))
++            .finally(() => clearTimeout(timer));
++    }
++    addTimeOutHandler(request, callback, timeout = 60 * 1000) {
++        // Electron ClientRequest does not expose Node's socket event. The base
++        // executor's socket timeout therefore leaves a stalled Chromium request
++        // pending forever. Own an idle timer and abort the real request instead.
++        let timer = null;
++        let response = null;
++        const cleanup = () => {
++            if (timer != null) clearTimeout(timer);
++            timer = null;
++            request.removeListener("response", onResponse);
++            request.removeListener("error", cleanup);
++            request.removeListener("abort", cleanup);
++            if (response != null) {
++                response.removeListener("data", reset);
++                response.removeListener("end", cleanup);
++                response.removeListener("error", cleanup);
++                response.removeListener("aborted", cleanup);
++            }
++        };
++        const reset = () => {
++            if (timer != null) clearTimeout(timer);
++            timer = setTimeout(() => {
++                cleanup();
++                try {
++                    request.abort();
++                }
++                finally {
++                    callback(new Error("Request timed out"));
++                }
++            }, timeout);
++            timer.unref?.();
++        };
++        const onResponse = (value) => {
++            response = value;
++            reset();
++            response.on("data", reset);
++            response.once("end", cleanup);
++            response.once("error", cleanup);
++            response.once("aborted", cleanup);
++        };
++        // ClientRequest close may precede response headers; response completion
++        // owns cleanup, otherwise the deadline is disabled before any reply.
++        request.once("response", onResponse);
++        request.once("error", cleanup);
++        request.once("abort", cleanup);
++        reset();
++    }
+     addRedirectHandlers(request, options, reject, redirectCount, handler) {
+         request.on("redirect", (statusCode, method, redirectUrl) => {
+             // no way to modify request options, abort old and make a new one

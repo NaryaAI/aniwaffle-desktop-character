@@ -1,0 +1,155 @@
+name: Release macOS app
+
+# A tag vX.Y.Z equal to the package.json version, on main, builds an arm64 DMG and ZIP, signed and notarized with the
+# repository's Apple secrets (same names as companion-desk), puts the build on the update feed
+# (gs://aniwaffle-desktop-character-releases) that installed copies update from, and publishes the DMG as a GitHub Release.
+# vX.Y.Z-beta.N → GitHub pre-release only; the update feed carries stable versions only.
+# Manual runs build unsigned and publish nothing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write # Workload Identity login to Google Cloud for the update feed (tag runs only)
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    name: Package macOS arm64
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Check tag and signing secrets
+        id: release
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+          if [ "$REF_TYPE" != tag ]; then
+            echo "Not a release tag: unsigned test build."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$REF_NAME" != "v$version" ]; then
+            echo "Tag $REF_NAME does not match package.json version $version."
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Tag $REF_NAME is not on main. Releases are made from main only."
+            exit 1
+          fi
+          for name in BUILD_CERTIFICATE_BASE64 P12_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then
+              echo "Missing secret $name: a release must be signed and notarized."
+              exit 1
+            fi
+          done
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+
+      - run: npm test
+
+      - name: Package signed and notarized build
+        if: steps.release.outputs.signed == 'true'
+        env:
+          CSC_LINK: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npm run dist:mac
+
+      - name: Package unsigned test build
+        if: steps.release.outputs.signed != 'true'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:mac
+
+      - name: Verify
+        shell: bash
+        env:
+          SIGNED: ${{ steps.release.outputs.signed }}
+        run: |
+          set -euo pipefail
+          app=release/mac-arm64/Lumi.app
+          shopt -s nullglob
+          dmgs=(release/*.dmg)
+          test "${#dmgs[@]}" -eq 1
+          # Installed copies update from the ZIP listed in latest-mac.yml, at the feed built into the app.
+          zips=(release/*.zip)
+          test "${#zips[@]}" -eq 1
+          test -f release/latest-mac.yml
+          grep -q "url: https://storage.googleapis.com/aniwaffle-desktop-character-releases" "$app/Contents/Resources/app-update.yml"
+          hdiutil verify "${dmgs[0]}"
+          if [ "$SIGNED" = true ]; then
+            codesign --verify --deep --strict --verbose=2 "$app"
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose=4 "$app"
+          fi
+          (cd release && shasum -a 256 *.dmg > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: lumi-macos-arm64-${{ steps.release.outputs.version }}
+          path: |
+            release/*.dmg
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Authenticate to Google Cloud
+        if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/893689587449/locations/global/workloadIdentityPools/github/providers/aniwaffle-desktop-character
+          service_account: aniwaffle-desktop-character@brewly-390102.iam.gserviceaccount.com
+
+      - name: Setup gcloud
+        if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
+        uses: google-github-actions/setup-gcloud@v3
+
+      # Before the GitHub Release, so a re-run after a failure there finds the feed already published (identical).
+      - name: Publish update feed
+        if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: node .github/scripts/publish-update-feed.mjs --release-dir release --bucket aniwaffle-desktop-character-releases --version "$RELEASE_VERSION"
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          flags=(--title "Lumi $TAG" --generate-notes --verify-tag)
+          if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "${flags[@]}" release/*.dmg release/SHA256SUMS.txt
