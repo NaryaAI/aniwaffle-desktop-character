@@ -150,6 +150,6 @@ jobs:
           PRERELEASE: ${{ steps.release.outputs.prerelease }}
         run: |
           set -euo pipefail
-          flags=(--title "Lumi $TAG" --generate-notes --verify-tag)
+          flags=(--title "Aniwaffle Desktop Character Demo $TAG" --generate-notes --verify-tag)
           if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
           gh release create "$TAG" "${flags[@]}" release/*.dmg release/SHA256SUMS.txt
