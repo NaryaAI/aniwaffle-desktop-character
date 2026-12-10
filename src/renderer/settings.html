@@ -9,7 +9,7 @@
 </head>
 <body>
   <div id="titlebar" data-t="settings">Settings</div>
-  <form id="form" autocomplete="off">
+  <form id="form" autocomplete="off" novalidate>
     <header>
       <img src="../../assets/lumi/tray@2x.png" alt="">
       <div>
@@ -33,7 +33,7 @@
       </label>
       <div class="row">
         <label><span data-t="aw.voice">Voice</span>
-          <select id="aw-voice"></select>
+          <select id="aw-voice" required></select>
           <small id="aw-voice-note"></small>
         </label>
         <label><span data-t="model">Model</span>
@@ -68,9 +68,8 @@
       </label>
       <label><span data-t="asr.language">Language you speak</span>
         <select id="asr-language">
-          <option value="" data-t="asr.auto">Auto (Japanese, Chinese, English)</option>
+          <option value="" data-t="asr.auto">Auto</option>
           <option value="ja" data-t="lang.ja">Japanese</option>
-          <option value="zh" data-t="lang.zh">Chinese</option>
           <option value="en" data-t="lang.en">English</option>
         </select>
       </label>

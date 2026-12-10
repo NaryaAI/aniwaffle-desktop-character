@@ -166,12 +166,10 @@ test('push-to-talk: speech in, transcript out, Lumi replies', { skip }, async ()
     const callsBefore = llmCalls.length
     agent.ptt(true)
     mic.speak(speech)
-    mic.speak(new Int16Array(48000 * 0.3))
     await until(() => !mic.busy, 10000, 'speech to be sent')
-    agent.ptt(false)
+    agent.ptt(false) // right as the speech ends, like a person: no silence after it while the key is held
     const heard = await until(() => w.events.find((e) => e.channel === 'user:text' && e.payload.final), 10000, 'final transcript')
-    // The mock ASR answers HEARD for every stretch of speech VAD hands it; there can be two.
-    assert.ok(heard.payload.text.startsWith(HEARD))
+    assert.equal(heard.payload.text, HEARD)
     await until(() => llmCalls.length > callsBefore, 10000, 'LLM call')
     assert.ok(llmCalls.at(-1).at(-1).content.startsWith(HEARD))
     await until(() => w.first('audio:frame', heard.t), 15000, 'reply audio')

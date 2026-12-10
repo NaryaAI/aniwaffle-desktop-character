@@ -34,9 +34,9 @@ export const ASR_PROVIDERS = {
 }
 
 export const WAFFLE_MODELS = {
-  'waffle:0.1-flash-preview': 'Flash (fastest)',
-  'waffle:0.1-preview': 'Mono (more nuanced)',
-  'waffle:0.1-stereo-preview': 'Stereo (for headphones)',
+  'waffle:0.1-preview': 'Waffle Mono 0.1 Preview',
+  'waffle:0.1-flash-preview': 'Waffle Mono Flash 0.1 Preview',
+  'waffle:0.1-stereo-preview': 'Waffle Stereo 0.1 Preview',
 }
 
 export const DEFAULT_PERSONA = `You are Lumi, Aniwaffle's mascot girl, and you now live on the user's desktop.
@@ -102,16 +102,17 @@ class SonioxHearingHerself extends soniox.STT {
   }
 }
 
-function makeSTT({ provider, apiKey, language, model, baseURL }) {
+function makeSTT({ provider, apiKey, language, model, baseURL }, { batch = false } = {}) {
   if (provider === 'soniox') {
-    const languageHints = language ? [language] : ['ja', 'zh', 'en']
+    const languageHints = language ? [language] : ['ja', 'en']
     return new SonioxHearingHerself({ apiKey, model: ASR_PROVIDERS.soniox.model, languageHints, enableAgentTextInput: true, ...(baseURL ? { baseUrl: baseURL } : {}) })
   }
   const opts = {
     apiKey,
     model: model || ASR_PROVIDERS[provider].model,
     ...(language ? { language } : { detectLanguage: true }),
-    ...(baseURL ? { baseURL, useRealtime: false } : {}), // a local OpenAI-compatible server
+    ...(baseURL ? { baseURL } : {}), // a local OpenAI-compatible server
+    ...(baseURL || batch ? { useRealtime: false } : {}),
   }
   return provider === 'groq' ? openai.STT.withGroq(opts) : new openai.STT(opts)
 }
@@ -277,14 +278,19 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
   const text = new IpcTextOutput(send)
   const audio = new IpcAudioOutput(send, text)
   const waffle = new WaffleTTS(aniwaffle)
-  const stt = asr?.apiKey ? makeSTT(asr) : undefined
+  // Push-to-talk with a recognizer that writes nothing until the user stops (all but Soniox): LiveKit's manual turn drops a
+  // transcript that comes after the turn is committed, and with the mic off on release its VAD never hears the silence
+  // that ends the speech, so nothing was heard at all. Here the held audio is recognized in one piece on release instead,
+  // and sent like a typed message. Calls keep LiveKit's pipeline: the mic stays open, so the silence does arrive.
+  const batch = mode !== 'call' && Boolean(asr?.apiKey) && asr.provider !== 'soniox'
+  const stt = asr?.apiKey ? makeSTT(asr, { batch }) : undefined
   // Soniox hears words while the user is still talking, so only words cut her off, not a cough, a keyboard or
   // her own voice. OpenAI (realtime), Groq and custom servers only transcribe after the user stops: no word gate there.
   const streaming = asr?.provider === 'soniox'
   const session = new voice.AgentSession({
     llm: makeLLM(llm),
     tts: waffle,
-    ...(stt ? { stt } : { vad: null }),
+    ...(stt && !batch ? { stt } : { vad: null }),
     turnHandling: {
       // LiveKit's end-of-turn model needs its worker's inference process; here the user's turn ends on silence (VAD).
       turnDetection: mode === 'call' ? 'vad' : 'manual',
@@ -323,12 +329,41 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
   if (mode !== 'call') session.input.setAudioEnabled(false)
   waffle.prewarm()
 
+  let held // the frames of a push-to-talk press, when recognized in one piece (batch)
+  let heldResampler // to 16 kHz, what Whisper hears anyway: a third of the upload, about 0.5 s instead of 1.2–1.5 s on Groq
+  let presses = 0
+  function holdStart() {
+    presses++
+    held = []
+    heldResampler = new AudioResampler(48000, 16000, 1)
+    // Open the connection while the key is held: the service drops idle ones within seconds, and a fresh one costs
+    // ~0.45 s on release (Groq: 0.86 s instead of 1.34 s). A free request to the same service, answer unused.
+    const base = asr.baseURL || (asr.provider === 'groq' ? 'https://api.groq.com/openai/v1' : 'https://api.openai.com/v1')
+    fetch(`${base.replace(/\/+$/, '')}/models`, { headers: { Authorization: `Bearer ${asr.apiKey}` } }).then((r) => r.arrayBuffer()).catch(() => {})
+    waffle.prewarm()
+    guard(() => session.interrupt())
+  }
+  async function holdEnd() {
+    const frames = held && [...held, ...heldResampler.flush()]
+    held = undefined
+    const press = presses
+    if (!frames || frames.reduce((n, f) => n + f.samplesPerChannel, 0) < 16000 * 0.3) return // a tap, not speech
+    try {
+      const text = (await stt.recognize(frames)).alternatives?.[0]?.text?.trim() ?? ''
+      if (press !== presses || closing) return // pressed again meanwhile: that press wins
+      send('user:text', { text, final: true })
+      if (text) guard(() => session.generateReply({ userInput: text }))
+    } catch (error) {
+      send('agent:error', `${t('where.stt')}: ${error.message}`)
+    }
+  }
+
   return {
     session,
     mode,
     /** The conversation so far, to carry into the next session. */
     history: () => character.chatCtx.copy({ excludeInstructions: true, excludeEmptyMessage: true, excludeHandoff: true, excludeConfigUpdate: true }),
-    mic: (pcm) => input.push(pcm),
+    mic: (pcm) => (held ? held.push(...heldResampler.push(new AudioFrame(pcm, 48000, 1, pcm.length))) : input.push(pcm)),
     played: (ev) => audio.played(ev),
     rendererReset: () => audio.reset(),
     prewarm: () => waffle.prewarm(),
@@ -341,6 +376,7 @@ export async function createAgent({ aniwaffle, llm, asr, persona, mode = 'ptt', 
     },
     /** Push-to-talk, following LiveKit's push_to_talk example. */
     ptt(down) {
+      if (batch) return down ? holdStart() : holdEnd()
       guard(() => {
         if (down) {
           waffle.prewarm()

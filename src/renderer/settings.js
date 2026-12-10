@@ -17,12 +17,12 @@ if (![...$('aw-base').options].some((o) => o.value === s.aniwaffle.baseUrl)) $('
 
 $('aw-base').value = s.aniwaffle.baseUrl
 $('aw-model').value = s.aniwaffle.model
-$('aw-voice').add(new Option(s.aniwaffle.voiceId, s.aniwaffle.voiceId))
 $('llm-provider').value = s.llm.provider
 $('llm-model').value = s.llm.model
 $('llm-base').value = s.llm.baseURL
 $('asr-provider').value = s.asr.provider
 $('asr-language').value = s.asr.language
+if ($('asr-language').selectedIndex < 0) $('asr-language').value = '' // a language no longer offered (Chinese): Auto
 $('persona').value = s.persona || s.defaultPersona
 
 // clear: empty the field (after saving, or when the service changes); a language switch keeps what was typed.
@@ -56,7 +56,7 @@ let voiceNote = '' // an i18n key, or '' (an error from the server is shown as i
 function render() {
   translatePage(t, lang)
   document.title = t('settings.window')
-  for (const o of $('aw-model').options) o.text = named(`model.${o.value}`, s.waffleModels[o.value])
+  for (const o of $('aw-model').options) o.text = s.waffleModels[o.value] // product names, the same in every language
   for (const o of $('llm-provider').options) o.text = named(`provider.${o.value}`, s.llmProviders[o.value].name)
   for (const o of $('asr-provider').options) o.text = o.value === 'none' ? t('asr.none') : named(`provider.${o.value}`, s.asrProviders[o.value].name)
   syncAniwaffle({ clear: false })
@@ -98,10 +98,14 @@ async function loadVoices() {
   const select = $('aw-voice')
   const current = select.value || s.aniwaffle.voiceId
   const typed = $('aw-key').value.trim()
-  if (!typed && !s.hasKey.aniwaffle && !s.envAniwaffle) return note('voices.needKey')
+  if (!typed && !s.hasKey.aniwaffle && !s.envAniwaffle) {
+    select.replaceChildren() // empty: no voice to pick without a key
+    return note('voices.needKey')
+  }
   note('voices.loading')
   const result = await api.invoke('voices:list', { baseUrl: $('aw-base').value, apiKey: typed })
   if (result.error) {
+    select.replaceChildren()
     note(result.errorKey ?? '')
     if (!result.errorKey) $('aw-voice-note').textContent = result.error // from the service: as it came
     return
@@ -129,7 +133,7 @@ $('form').addEventListener('submit', async (e) => {
   if ($('llm-key').value.trim()) keys[keyName('llm', llmProvider)] = $('llm-key').value.trim()
   if (asrProvider !== 'none' && $('asr-key').value.trim()) keys[keyName('asr', asrProvider)] = $('asr-key').value.trim()
   const saved = await api.invoke('settings:save', {
-    aniwaffle: { baseUrl: $('aw-base').value, voiceId: $('aw-voice').value, model: $('aw-model').value },
+    aniwaffle: { baseUrl: $('aw-base').value, model: $('aw-model').value, ...($('aw-voice').value ? { voiceId: $('aw-voice').value } : {}) },
     llm: { provider: llmProvider, model: $('llm-model').value.trim(), baseURL: $('llm-base').value.trim() },
     asr: { provider: asrProvider, language: $('asr-language').value },
     persona: $('persona').value,
