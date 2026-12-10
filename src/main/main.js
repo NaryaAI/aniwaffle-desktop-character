@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, screen, systemPreferences, Tray } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, screen, systemPreferences, Tray } from 'electron'
 import electronUpdater from 'electron-updater'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -96,7 +96,6 @@ let mode = 'ptt'
 // From any app: press once to start talking, again to send. Electron's global shortcuts only see the press,
 // so holding to talk would need a keyboard hook and macOS's Input Monitoring permission.
 const SHORTCUT = 'Alt+Shift+Space'
-let shortcutOk = false
 let queue = Promise.resolve()
 let startError // why the last start failed: every status carries it, so a language switch or a reload redraws it
 const send = (channel, payload) => { if (win && !win.isDestroyed()) win.webContents.send(channel, payload) }
@@ -245,9 +244,9 @@ function openSettings() {
 }
 
 // ---------- updates (installed builds only; updater.cjs, from waffle-vtuber, owns checking and downloading) ----------
-// The tray menu shows the version and update state at the top. A downloaded update installs on "Restart to Update" (greyed
-// out during a call) or when the app quits. DESKTOP_CHARACTER_UPDATE_FEED_URL overrides the feed built into the app
-// (package.json build.publish), for testing an installed copy against a local feed.
+// Updates check and download in the background; a downloaded one installs when Lumi quits (the menu bar icon's tooltip
+// says so). DESKTOP_CHARACTER_UPDATE_FEED_URL overrides the feed built into the app (package.json build.publish), for
+// testing an installed copy against a local feed.
 
 let updater
 function startUpdater() {
@@ -259,50 +258,14 @@ function startUpdater() {
   updater.start()
 }
 
-function updateItems() {
-  if (!updater) return []
-  const s = updater.status
-  const version = s.version
-  const line = {
-    checking: t('update.checking'), available: t('update.available', { version }),
-    downloading: s.progress == null ? t('update.downloading', { version }) : t('update.downloadingPct', { version, pct: Math.round(s.progress * 100) }),
-    ready: s.detail ? t('update.retry') : t('update.ready', { version }), current: t('update.current'),
-    error: version ? t('update.downloadFailed', { version }) : t('update.checkFailed'),
-    unsupported: app.isPackaged ? t('update.unsupported') : t('update.dev'),
-  }[s.state]
-  const restart = t('tray.restart', { version })
-  return [
-    ...(s.state === 'ready' ? [{ label: mode === 'call' ? t('tray.afterCall', { label: restart }) : restart, enabled: s.canInstallNow, click: () => updater.installNow() }] : []),
-    { label: t('tray.version', { version: app.getVersion() }) + (line ? ` · ${line}` : ''), enabled: false },
-    ...(['idle', 'current', 'error'].includes(s.state) ? [{ label: t('tray.check'), click: checkNow }] : []),
-    { type: 'separator' },
-  ]
-}
-
-// A check the user asked for answers in a dialog; background checks stay silent.
-async function checkNow() {
-  const s = await updater.check('interactive')
-  const found = [t('dialog.found', { version: s.version }), t('dialog.foundDetail')]
-  const say = {
-    current: [t('dialog.current'), t('dialog.currentDetail', { version: app.getVersion() })],
-    error: [t('dialog.error'), t('dialog.errorDetail')],
-    available: found, downloading: found,
-  }[s.state]
-  if (say) dialog.showMessageBox({ type: 'info', message: say[0], detail: say[1], buttons: [t('ok')] })
-}
-
 function updateTray() {
   if (!tray) return
   const ready = updater?.status.state === 'ready'
   tray.setToolTip(ready ? t('tray.tipReady', { version: updater.status.version }) : 'Lumi')
   const visible = win?.isVisible()
+  // Just these three (Wen 12-10): calls start from her phone button; a downloaded update installs when Lumi quits.
   tray.setContextMenu(Menu.buildFromTemplate([
-    ...updateItems(),
     { label: visible ? t('tray.hide') : t('tray.show'), click: () => (visible ? win?.hide() : win ? win.showInactive() : createCharacter()) },
-    { type: 'separator' },
-    { label: shortcutOk ? t('tray.ptt') : t('tray.pttTaken'), type: 'radio', checked: mode === 'ptt', click: () => setMode('ptt') },
-    { label: t('tray.call'), type: 'radio', checked: mode === 'call', enabled: Boolean(effectiveConfig().asr.apiKey), click: () => setMode('call') },
-    { type: 'separator' },
     { label: t('tray.settings'), click: openSettings },
     { label: t('tray.quit'), role: 'quit' },
   ]))
@@ -323,7 +286,7 @@ app.whenReady().then(() => {
   win.on('hide', updateTray)
   restartAgent()
   startUpdater()
-  shortcutOk = globalShortcut.register(SHORTCUT, () => {
+  globalShortcut.register(SHORTCUT, () => {
     if (!win) return
     if (!win.isVisible()) win.showInactive()
     win.webContents.send('ptt:toggle')

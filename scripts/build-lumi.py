@@ -47,9 +47,14 @@ Image.fromarray(neutral.astype(np.uint8)).save(f"{OUT}/neutral.webp", lossless=T
 boxes = {"size": [W, H], "mouth-open": layer("mouth-open", mouth), "smile-open": layer("smile-open", mouth),
          **{name: layer(name, eyes(name)) for name in ("proud", "surprised", "laugh", "sparkle", "startled")}}
 json.dump(boxes, open(f"{OUT}/layers.json", "w"))
-face = Image.open(f"{SRC}/neutral.png").convert("RGBA").crop((372, 236, 620, 484))   # menu bar icon
+# Menu bar icon: her face framed by her hair, in a circle (drawn 8x larger, then scaled down, for a smooth edge).
+face = Image.open(f"{SRC}/neutral.png").convert("RGBA").crop((340, 190, 650, 500))
 for size, name in ((18, "tray.png"), (36, "tray@2x.png")):
-    face.resize((size, size), Image.LANCZOS).save(f"{OUT}/{name}")
+    icon = face.resize((size, size), Image.LANCZOS)
+    disc = Image.new("L", (size * 8, size * 8), 0)
+    ImageDraw.Draw(disc).ellipse((0, 0, size * 8 - 1, size * 8 - 1), fill=255)
+    icon.putalpha(Image.fromarray(np.minimum(np.asarray(icon.getchannel("A")), np.asarray(disc.resize((size, size), Image.LANCZOS)))))
+    icon.save(f"{OUT}/{name}")
 print(boxes)
 
 # App icon: her head on a light rounded square, macOS proportions (824 px tile in a 1024 canvas).

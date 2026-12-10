@@ -20,15 +20,15 @@ npm start
 
 key 存在本机 App 数据目录的 `settings.json` 里（只有当前用户能读），不用系统钥匙串，所以不会弹钥匙串授权框；界面上只显示「Saved」。
 
-界面语言：设置页右上角 EN | 日本語 切换，马上生效（Lumi 的输入栏、菜单栏菜单、对话框一起换），存在同一个 `settings.json` 里；第一次按 Mac 的首选语言（日语 → 日本語，其他 → EN）。文字都在 `src/shared/i18n.js`，两种语言的 key 必须一一对应（`test/i18n.test.js` 会查）。这只是界面语言；Lumi 说什么语言由人设决定。
+界面语言：设置页右上角 EN | 日本語 切换，马上生效（Lumi 的输入栏和菜单栏菜单一起换），存在同一个 `settings.json` 里；第一次按 Mac 的首选语言（日语 → 日本語，其他 → EN）。文字都在 `src/shared/i18n.js`，两种语言的 key 必须一一对应（`test/i18n.test.js` 会查）。这只是界面语言；Lumi 说什么语言由人设决定。
 
 用法：
 
 - 鼠标移到 Lumi 身上会出现输入栏；点她一下也能直接打字。拖动她可以换位置，透明的地方点得穿。
-- 输入框是空的时候按住空格说话，松开发送（框里有字时空格就是打空格；没有麦克风按钮）。在别的 App 里按 ⌥⇧空格（Option+Shift+空格）开始说，再按一下发送（Electron 的全局快捷键只知道按下、不知道松开；60 秒没再按会自动发送）。如果这个快捷键被别的 App 占了，菜单栏菜单里会写出来。
+- 输入框是空的时候按住空格说话，松开发送（框里有字时空格就是打空格；没有麦克风按钮）。在别的 App 里按 ⌥⇧空格（Option+Shift+空格）开始说，再按一下发送（Electron 的全局快捷键只知道按下、不知道松开；60 秒没再按会自动发送）。
   用 OpenAI、Groq 或自定义服务时，按住期间的声音（16 kHz）在松开时一次性送去识别，识别出的字像打字一样显示在「You:」后面，再交给她回复（LiveKit 的手动轮次会丢掉松开之后才到的识别结果，而这些服务要听到停顿才出字，所以不能走 LiveKit 的那条路）；按下时先连上识别服务，Groq 松开后约 0.9 秒出字。Soniox 是边说边出字，仍走 LiveKit。
 - 电话按钮是通话模式：免提，她说话时你开口就能打断她。用 Soniox 时，要听出你说了字才算打断，咳嗽、键盘声、她自己从音箱传回来的声音都不会打断她；Soniox（`stt-rt-v6`）还会边播边收到她正在说的话，用来把她的回声和你的声音分开。OpenAI、Groq 和自定义服务要等你说完才出字，所以还是有声音就打断，开外放时建议戴耳机。
-- 菜单栏图标里可以显示或隐藏 Lumi、切换模式、打开设置。
+- 菜单栏图标（圆形的 Lumi 头像）的菜单只有三项：隐藏 / 显示 Lumi、设置、退出。通话从她输入栏上的电话按钮开始。
 
 开发时可以不进设置页，用环境变量：
 
@@ -104,8 +104,7 @@ npm run dist:mac -- -c.mac.notarize=false
 做法照搬 waffle-vtuber 的 Streamer Assistant（`src/main/updater.cjs` 和 `patches/electron-updater+6.8.9.patch`，经 companion-desk 移植，三边保持一致）：
 
 - 只有安装版会更新：启动 10 秒后检查一次，之后每 6 小时一次，发现新版就在后台下载。
-- 菜单栏 Lumi 的菜单顶上显示版本和更新状态，也可以手动「Check for Updates」。
-- 下好后选「Restart to Update」装上（通话中不可用，挂断后可以），或者退出时自动装。
+- 下好后退出 Lumi 时自动装上，下次打开就是新版；这时菜单栏图标的提示文字会写「is ready: it installs when Lumi quits」。菜单里没有更新相关的项。
 
 更新源是公开的 GCS bucket `aniwaffle-desktop-character-releases`（`https://storage.googleapis.com/aniwaffle-desktop-character-releases`，写在 `package.json` 的 `build.publish` 里，打进 app）。只有打 tag 的发版能写：GitHub 用 Workload Identity 登录 Google Cloud（provider `github/aniwaffle-desktop-character`，只认这个仓库的 tag；服务账号 `aniwaffle-desktop-character@brewly-390102` 只能写这个 bucket），用 `.github/scripts/publish-update-feed.mjs` 上传：带版本号的 ZIP、DMG、blockmap 只传一次、从不覆盖，`latest-mac.yml` 最后更新，而且只会往新版本走。不要手动改 bucket。
 

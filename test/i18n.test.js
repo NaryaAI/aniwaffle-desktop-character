@@ -23,7 +23,7 @@ test('every key the code uses exists', () => {
 })
 
 test('t fills names and falls back to English, then to the key', () => {
-  assert.equal(translator('ja')('tray.version', { version: '0.1.0' }), 'バージョン 0.1.0')
+  assert.equal(translator('ja')('you', { text: 'やっほー' }), 'あなた：やっほー')
   assert.equal(translator('xx')('save'), 'Save')
   assert.equal(translator('ja')('no.such.key'), 'no.such.key')
 })
