@@ -123,12 +123,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # The provider and service account are repository variables (Settings → Secrets and variables → Actions).
       - name: Authenticate to Google Cloud
         if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: projects/893689587449/locations/global/workloadIdentityPools/github/providers/aniwaffle-desktop-character
-          service_account: aniwaffle-desktop-character@brewly-390102.iam.gserviceaccount.com
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - name: Setup gcloud
         if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
