@@ -1,7 +1,7 @@
 {
   "name": "aniwaffle-desktop-character",
-  "productName": "Lumi",
-  "version": "0.2.2",
+  "productName": "Aniwaffle Desktop Character",
+  "version": "0.2.3",
   "private": true,
   "description": "Lumi, the Aniwaffle mascot, as a desktop character you can talk to.",
   "type": "module",
@@ -23,7 +23,8 @@
     "@livekit/agents-plugin-soniox": "1.11.1",
     "@livekit/rtc-node": "1.2.3",
     "electron-updater": "6.8.9",
-    "ws": "^8.18.3"
+    "ws": "^8.18.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "24.19.4",
@@ -35,7 +36,7 @@
   },
   "build": {
     "appId": "ai.narya.aniwaffle-desktop-character",
-    "productName": "Lumi",
+    "productName": "Aniwaffle Desktop Character",
     "artifactName": "aniwaffle-desktop-character-${version}-${arch}.${ext}",
     "directories": {
       "output": "release"
@@ -74,7 +75,7 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "Lumi listens only while you hold to talk or are in a call.",
+        "NSMicrophoneUsageDescription": "Aniwaffle Desktop Character listens only while you hold to talk or are in a call.",
         "LSUIElement": true
       }
     },

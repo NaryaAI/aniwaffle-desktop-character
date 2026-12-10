@@ -35,11 +35,13 @@ const DEFAULTS: Omit<Settings, 'apiKeys'> = {
   persona: '', // empty = DEFAULT_PERSONA, so a new default reaches everyone who never edited it
 }
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
+const legacySettingsFile = () => path.join(path.dirname(app.getPath('userData')), 'Lumi', 'settings.json')
 const stored: Settings = { ...structuredClone(DEFAULTS), apiKeys: {} }
 
 function loadSettings() {
   try {
-    const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))
+    const file = fs.existsSync(settingsFile()) ? settingsFile() : legacySettingsFile()
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
     stored.aniwaffle = { ...DEFAULTS.aniwaffle, ...saved.aniwaffle }
     stored.llm = { ...DEFAULTS.llm, ...saved.llm }
     stored.asr = { ...DEFAULTS.asr, ...saved.asr }
@@ -263,7 +265,7 @@ function createCharacter() {
     width, height, x: area.x + area.width - width - 24, y: area.y + area.height - height,
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false,
     maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, acceptFirstMouse: true,
-    alwaysOnTop: true, title: 'Lumi', show: false,
+    alwaysOnTop: true, title: 'Aniwaffle Desktop Character', show: false,
     // macOS keeps a window's top edge below the menu bar; the space above her is for the bubble, so that stopped her
     // head ~200 px short of the top (a drag up there flickered, then snapped back).
     enableLargerThanScreen: true,
@@ -323,7 +325,7 @@ function startUpdater() {
 function updateTray() {
   if (!tray) return
   const ready = updater?.status.state === 'ready'
-  tray.setToolTip(ready ? t('tray.tipReady', { version: updater?.status.version ?? '' }) : 'Lumi')
+  tray.setToolTip(ready ? t('tray.tipReady', { version: updater?.status.version ?? '' }) : 'Aniwaffle Desktop Character')
   const visible = win?.isVisible()
   // Just these three: calls start from her phone button; a downloaded update installs when Lumi quits.
   tray.setContextMenu(Menu.buildFromTemplate([
@@ -343,7 +345,7 @@ app.whenReady().then(() => {
   if (!app.isPackaged) app.dock?.setIcon(path.join(root, 'build/icon.png'))
   loadSettings()
   tray = new Tray(nativeImage.createFromPath(path.join(root, 'assets/lumi/tray.png')))
-  tray.setToolTip('Lumi')
+  tray.setToolTip('Aniwaffle Desktop Character')
   const character = createCharacter()
   character.on('show', updateTray)
   character.on('hide', updateTray)

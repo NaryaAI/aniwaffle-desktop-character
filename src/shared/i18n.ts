@@ -23,7 +23,7 @@ const en = {
   'you': 'You: {text}',
   'stillNeeded': 'Still needed: {items}',
   'couldntStart': 'Couldn’t start: {error}',
-  'micDenied': 'No microphone access: turn on Lumi in System Settings › Privacy & Security › Microphone',
+  'micDenied': 'No microphone access: turn on Aniwaffle Desktop Character in System Settings › Privacy & Security › Microphone',
   'lost': 'Lost the conversation, reconnecting ({reason})',
   'missing.awKey': 'Aniwaffle API key',
   'missing.llmKey': 'LLM key',
@@ -36,7 +36,7 @@ const en = {
   'error.unknownServer': 'Unknown Aniwaffle server',
 
   // settings window
-  'settings.window': 'Lumi Settings',
+  'settings.window': 'Aniwaffle Desktop Character Settings',
   'settings.language': 'Language',
   'sec.voice': 'Voice · Aniwaffle',
   'sec.llm': 'Brain · LLM',
@@ -77,12 +77,12 @@ const en = {
   'tray.hide': 'Hide Lumi',
   'tray.show': 'Show Lumi',
   'tray.settings': 'Settings…',
-  'tray.quit': 'Quit Lumi',
-  'quit.ask': 'Quit Lumi?',
-  'quit.detail': 'She leaves your desktop and stops listening. Open Lumi again to bring her back.',
+  'tray.quit': 'Quit Aniwaffle Desktop Character',
+  'quit.ask': 'Quit Aniwaffle Desktop Character?',
+  'quit.detail': 'She leaves your desktop and stops listening. Open Aniwaffle Desktop Character again to bring her back.',
   'quit.yes': 'Quit',
   'quit.no': 'Cancel',
-  'tray.tipReady': 'Lumi · {version} is ready: it installs when Lumi quits',
+  'tray.tipReady': 'Aniwaffle Desktop Character · {version} is ready: it installs on quit',
 }
 
 /** Every key has its text in both languages (the type checks it). */
@@ -105,7 +105,7 @@ export const STRINGS: Record<'en' | 'ja', Record<keyof typeof en, string>> = {
     'you': 'あなた：{text}',
     'stillNeeded': 'まだ必要なもの：{items}',
     'couldntStart': '起動できませんでした：{error}',
-    'micDenied': 'マイクを使えません：システム設定 › プライバシーとセキュリティ › マイク で Lumi をオンにしてください',
+    'micDenied': 'マイクを使えません：システム設定 › プライバシーとセキュリティ › マイク で Aniwaffle Desktop Character をオンにしてください',
     'lost': '接続が切れました。つなぎ直しています（{reason}）',
     'missing.awKey': 'Aniwaffle の API キー',
     'missing.llmKey': 'LLM のキー',
@@ -117,7 +117,7 @@ export const STRINGS: Record<'en' | 'ja', Record<keyof typeof en, string>> = {
     'error.awKeyInvalid': 'Aniwaffle のキーが無効です',
     'error.unknownServer': '不明な Aniwaffle サーバーです',
 
-    'settings.window': 'Lumi の設定',
+    'settings.window': 'Aniwaffle Desktop Character の設定',
     'settings.language': '言語',
     'sec.voice': '声 · Aniwaffle',
     'sec.llm': '頭脳 · LLM',
@@ -157,12 +157,12 @@ export const STRINGS: Record<'en' | 'ja', Record<keyof typeof en, string>> = {
     'tray.hide': 'Lumi を隠す',
     'tray.show': 'Lumi を表示',
     'tray.settings': '設定…',
-    'tray.quit': 'Lumi を終了',
-    'quit.ask': 'Lumi を終了しますか？',
-    'quit.detail': 'Lumi がデスクトップから消え、聞き取りも止まります。もう一度 Lumi を開くと戻ってきます。',
+    'tray.quit': 'Aniwaffle Desktop Character を終了',
+    'quit.ask': 'Aniwaffle Desktop Character を終了しますか？',
+    'quit.detail': 'デスクトップから消え、聞き取りも止まります。もう一度 Aniwaffle Desktop Character を開くと戻ってきます。',
     'quit.yes': '終了',
     'quit.no': 'キャンセル',
-    'tray.tipReady': 'Lumi · {version} の準備ができました。終了時にインストールされます',
+    'tray.tipReady': 'Aniwaffle Desktop Character · {version} の準備ができました。終了時にインストールされます',
   },
 }
 

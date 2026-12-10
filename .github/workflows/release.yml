@@ -97,7 +97,7 @@ jobs:
           SIGNED: ${{ steps.release.outputs.signed }}
         run: |
           set -euo pipefail
-          app=release/mac-arm64/Lumi.app
+          app="release/mac-arm64/Aniwaffle Desktop Character.app"
           shopt -s nullglob
           dmgs=(release/*.dmg)
           test "${#dmgs[@]}" -eq 1
@@ -106,6 +106,8 @@ jobs:
           test "${#zips[@]}" -eq 1
           test -f release/latest-mac.yml
           grep -q "url: https://storage.googleapis.com/aniwaffle-desktop-character-releases" "$app/Contents/Resources/app-update.yml"
+          # Verify app.asar resolves all runtime ESM imports (e.g. zod peerDep of @livekit/agents)
+          ELECTRON_RUN_AS_NODE=1 "$app/Contents/MacOS/Aniwaffle Desktop Character" -e "import('$PWD/$app/Contents/Resources/app.asar/dist/main/agent.js').then(() => process.exit(0))"
           hdiutil verify "${dmgs[0]}"
           if [ "$SIGNED" = true ]; then
             codesign --verify --deep --strict --verbose=2 "$app"
@@ -116,7 +118,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7.0.1
         with:
-          name: lumi-macos-arm64-${{ steps.release.outputs.version }}
+          name: aniwaffle-desktop-character-macos-arm64-${{ steps.release.outputs.version }}
           path: |
             release/*.dmg
             release/SHA256SUMS.txt

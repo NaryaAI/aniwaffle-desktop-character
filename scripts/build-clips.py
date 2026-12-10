@@ -46,6 +46,12 @@ MASK = np.zeros((AH, AW), np.float32)
 cv2.ellipse(MASK, ((X0 + X1) // 2, (Y0 + Y1) // 2), ((X1 - X0) // 2, (Y1 - Y0) // 2), 0, 0, 360, 1, -1)
 MASK = cv2.GaussianBlur(MASK, (0, 0), 5)
 
+# Clean closed-mouth patch oval from neutral.png: covers the entire mouth while staying well above her chin (y=473)
+# and below her nose (y=390). Applied on every frame so even dim half-open mouths (red < 0.02) leave no grey smudge.
+CLOSED_OVAL = np.zeros((AH, AW), np.float32)
+cv2.ellipse(CLOSED_OVAL, (504, 434), (50, 28), 0, 0, 360, 1, -1)
+CLOSED_OVAL = cv2.GaussianBlur(CLOSED_OVAL, (0, 0), 5)
+
 
 def ellipse(cy_shift, fx, fy):
     m = np.zeros((AH, AW), np.uint8)
@@ -209,12 +215,14 @@ def build(name, cid):
         c0, c1 = (A @ np.array([ck[0], ck[1], 1.0])).astype(int), (A @ np.array([ck[2], ck[3], 1.0])).astype(int)
         v = f[min(c0[1], c1[1]):max(c0[1], c1[1]) + 1, min(c0[0], c1[0]):max(c0[0], c1[0]) + 1].reshape(-1, 3)
         g = np.clip(v.mean(0) / s_mean, .9, 1.1) if len(v) else np.ones(3)
-        if red < .02:
-            kept += 1  # her mouth is already closed here: leave it as drawn
-        else:
+        if red >= .02:
             f = erase_mouth(f, A, W, H, v.mean(0) if len(v) else s_mean)
-            sa = cv2.warpAffine(LINE, A, (W, H), flags=cv2.INTER_LINEAR)[:, :, None]
-            f = f * (1 - sa) + cv2.warpAffine(closed * g, A, (W, H), flags=cv2.INTER_LINEAR) * sa
+        else:
+            kept += 1
+        # Always lay neutral's clean skin-matched closed mouth oval on top, so neither dark half-open mouths
+        # nor TELEA inpainting leave a grey smudge on any frame.
+        co = cv2.warpAffine(CLOSED_OVAL, A, (W, H), flags=cv2.INTER_LINEAR)[:, :, None]
+        f = f * (1 - co) + cv2.warpAffine(closed * g, A, (W, H), flags=cv2.INTER_LINEAR) * co
         b, gg, r = f[:, :, 0], f[:, :, 1], f[:, :, 2]
         alpha = 1 - np.clip((gg - np.maximum(r, b) - 28) / 46, 0, 1)  # key the green
         f[:, :, 1] = np.minimum(gg, np.maximum(r, b) + 6)  # and take the green spill off her edges

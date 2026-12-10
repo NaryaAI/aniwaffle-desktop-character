@@ -137,13 +137,19 @@ Installed copies check for updates 10 seconds after launch and every 6 hours, do
 install them when you quit Lumi. To try an installed copy against a local update feed:
 
 ```bash
-DESKTOP_CHARACTER_UPDATE_FEED_URL=http://localhost:8080 /Applications/Lumi.app/Contents/MacOS/Lumi
+DESKTOP_CHARACTER_UPDATE_FEED_URL=http://localhost:8080 "/Applications/Aniwaffle Desktop Character.app/Contents/MacOS/Aniwaffle Desktop Character"
 ```
+
+## Make it your own character
+
+You can replace Lumi with your own character using aligned expression PNGs and optional green-screen motion clips.
+Point `scripts/build-lumi.py` (and `scripts/build-clips.py` if adding clips, or set `assets/lumi/clips/clips.json` to
+`{}` for still-only mode) at your own artwork folder and adapt the face/mouth coordinates to your character. See
+[docs/CUSTOM_CHARACTER.md](docs/CUSTOM_CHARACTER.md) for copy-paste image/video generation prompts, and
+[AGENTS.md](AGENTS.md) for the step-by-step coding-agent playbook.
 
 ## Artwork and licenses
 
 Lumi's artwork (`assets/lumi/`) is © Narya.ai Inc., all rights reserved, and is not licensed for use outside this app.
-`scripts/build-lumi.py` and `scripts/build-clips.py` rebuild it from source drawings and clips that are not in this
-repository.
 
 Third-party components and their licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
