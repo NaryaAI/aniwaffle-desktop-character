@@ -69,6 +69,23 @@ def mouth_line():
 
 
 LINE = mouth_line()
+STILL = cv2.resize(cv2.imread(f"{SRC}/larissa-lumi-update-1209/expr/neutral.png", cv2.IMREAD_UNCHANGED), (OUT_W, OUT_H),
+                   interpolation=cv2.INTER_AREA)
+
+
+def colour_lut(first):
+    """The video model draws her about 7-15% darker than the stills, so every gesture would dim her. Per channel,
+    map the clip's first frame (her rest pose, on the stills' canvas) onto neutral's colours over the pixels both
+    cover (the stills' alpha tops out at 254), and use that mapping for every frame (the aniwaffle-narrator fix)."""
+    both = (first[:, :, 3] >= 250) & (STILL[:, :, 3] >= 250)
+    luts = []
+    for k in range(3):
+        src, ref = first[:, :, k][both], STILL[:, :, k][both]
+        sv, sc = np.unique(src, return_counts=True)
+        rv, rc = np.unique(ref, return_counts=True)
+        mapped = np.interp(np.cumsum(sc) / src.size, np.cumsum(rc) / ref.size, rv)
+        luts.append(np.clip(np.interp(np.arange(256), sv, mapped), 0, 255).astype(np.uint8))
+    return luts
 
 
 def erase_mouth(fr, A, W, H, around):
@@ -186,6 +203,10 @@ def build(name, cid):
     peak = int(np.argmax(rest))
     settled = next(i for i in range(peak, len(rest)) if rest[i:].max() <= 4)
     end = len(out) if name in ORDER else min(len(out), settled + 3)
+    luts = colour_lut(out[0])
+    for o in out[:end]:
+        for k in range(3):
+            o[:, :, k] = luts[k][o[:, :, k]]
     dst = f"{OUT}/{name}.webm"
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{OUT_W}x{OUT_H}", "-r", str(fps),
                            "-i", "-", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "32", "-row-mt", "1", "-an", dst],
@@ -194,7 +215,8 @@ def build(name, cid):
         ff.stdin.write(o.tobytes())
     ff.stdin.close()
     ff.wait()
-    INFO[name] = dict(fps=fps, frames=end, gain=[round(x, 3) for x in gain[:end]],
+    # the face layers' light: relative to the first frame, which the colour mapping now matches to the stills
+    INFO[name] = dict(fps=fps, frames=end, gain=[round(x / gain[0], 3) for x in gain[:end]],
                       face=[[round(float(x), 4 if i % 3 < 2 else 2) for i, x in enumerate(M.ravel())] for M in mouth[:end]])
     first_shift = float(np.abs(As[0] @ np.array([503, 428, 1.0]) - S0 @ np.array([503, 428, 1.0])).max() / (W / 972.0))
     return dict(clip=cid, frames=end, fps=round(fps, 2), seconds=round(end / fps, 2), lost=lost,
