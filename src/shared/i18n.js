@@ -39,7 +39,6 @@ export const STRINGS = {
     // settings window
     'settings.window': 'Lumi Settings',
     'settings.language': 'Language',
-    'settings.intro': 'Your keys stay on this computer, readable only by your account. Lumi connects only to Aniwaffle and the services you choose here.',
     'sec.voice': 'Voice · Aniwaffle',
     'sec.llm': 'Brain · LLM',
     'sec.asr': 'Ears · Speech recognition',
@@ -114,7 +113,6 @@ export const STRINGS = {
 
     'settings.window': 'Lumi の設定',
     'settings.language': '言語',
-    'settings.intro': 'キーはこのパソコンの中にだけ保存され、あなたのアカウントでしか読めません。Lumi がつなぐのは Aniwaffle と、ここで選んだサービスだけです。',
     'sec.voice': '声 · Aniwaffle',
     'sec.llm': '頭脳 · LLM',
     'sec.asr': '耳 · 音声認識',

@@ -81,7 +81,7 @@ ANIWAFFLE_API_KEY=… ANIWAFFLE_URL=https://dev.aniwaffle.com npm test
 python3 scripts/build-lumi.py
 ```
 
-同时会生成菜单栏图标和 `build/icon.png`（App 图标）。
+同时会生成菜单栏图标（圆形）、设置页顶上的头像 `assets/lumi/avatar.png` 和 `build/icon.png`（App 图标）。
 
 `assets/lumi/clips/` 是她的动作片段，从 `docs/lumi-update/pipeline/clips/` 的 P01–P10 和 Y01 生成（每个对应哪个动作见 `scripts/build-clips.py` 开头；P05 用她 12-09 晚上重做的版本）。Y04（星星眼、竖手指）没用：她嘴张得太大，抹掉后留下一片发白的牙。做法：照 Larissa 的 `pipeline_d.py` 跟踪脸、抹掉片段里原来的嘴、贴上底图闭着的嘴、扣掉绿幕，裁到和立绘同一张画布，按第一帧把颜色对到立绘上（视频模型把她画得暗 7–15%，不校正的话每个动作一开始她就变暗），去掉结尾站着不动的部分，存成带透明的 VP9。`clips.json` 记着每一帧脸在片段里的位置和亮度，窗口靠它把嘴和眼睛贴到动着的脸上。要重新生成，把这几个 mp4 放到 `assets/lumi-source/clips/`（不进仓库，需要 `opencv-python-headless`），然后：
 

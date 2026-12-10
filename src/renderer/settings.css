@@ -19,8 +19,7 @@ body.scrolled #titlebar { border-bottom-color: var(--line); }
 form { max-width: 520px; margin: 0 auto; padding: 64px 20px 84px; }
 header { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
 header img { width: 44px; height: 44px; border-radius: 50%; background: white; border: 1px solid var(--line); }
-h1 { font-size: 18px; margin: 0 0 2px; }
-header p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+h1 { font-size: 18px; margin: 0; }
 section { background: white; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-top: 14px; }
 h2 { font-size: 14px; margin: 0 0 10px; color: var(--blue); }
 label { display: block; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
@@ -48,6 +47,6 @@ footer {
 #save:disabled { opacity: .6; cursor: default; }
 [hidden] { display: none !important; }
 /* EN | 日本語: the app's language, switched at once (no Save needed) */
-#lang { margin-left: auto; align-self: flex-start; display: flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: white; flex: none; }
+#lang { margin-left: auto; display: flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: white; flex: none; }
 #lang button { border: 0; background: none; color: var(--muted); padding: 4px 11px; border-radius: 999px; font: inherit; font-size: 12px; cursor: pointer; }
 #lang button[aria-checked="true"] { background: var(--blue); color: white; }

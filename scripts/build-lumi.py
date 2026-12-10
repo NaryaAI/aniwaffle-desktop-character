@@ -55,6 +55,7 @@ for size, name in ((18, "tray.png"), (36, "tray@2x.png")):
     ImageDraw.Draw(disc).ellipse((0, 0, size * 8 - 1, size * 8 - 1), fill=255)
     icon.putalpha(Image.fromarray(np.minimum(np.asarray(icon.getchannel("A")), np.asarray(disc.resize((size, size), Image.LANCZOS)))))
     icon.save(f"{OUT}/{name}")
+face.resize((176, 176), Image.LANCZOS).save(f"{OUT}/avatar.png")   # Settings header: 44 px, sharp up to 4x (the page rounds it)
 print(boxes)
 
 # App icon: her head on a light rounded square, macOS proportions (824 px tile in a 1024 canvas).
