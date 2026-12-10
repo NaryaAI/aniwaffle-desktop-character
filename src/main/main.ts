@@ -306,7 +306,7 @@ function updateTray() {
   const visible = win?.isVisible()
   // Just these three: calls start from her phone button; a downloaded update installs when Lumi quits.
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: visible ? t('tray.hide') : t('tray.show'), click: () => (visible ? win?.hide() : win ? win.showInactive() : createCharacter()) },
+    { label: visible ? t('tray.hide') : t('tray.show'), click: () => (visible ? win?.hide() : showCharacter()) },
     { label: t('tray.settings'), click: openSettings },
     { label: t('tray.quit'), role: 'quit' },
   ]))
@@ -319,7 +319,6 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).href)
   })
   loadSettings()
-  if (process.platform === 'darwin') app.dock?.hide()
   tray = new Tray(nativeImage.createFromPath(path.join(root, 'assets/lumi/tray.png')))
   tray.setToolTip('Lumi')
   const character = createCharacter()
@@ -337,6 +336,17 @@ app.whenReady().then(() => {
 })
 app.on('will-quit', () => globalShortcut.unregisterAll())
 
-app.on('second-instance', () => win?.showInactive())
-app.on('window-all-closed', () => {}) // keep running in the tray
+const showCharacter = () => (win ? win.showInactive() : createCharacter())
+
+// The Dock icon, or opening Lumi again (Finder, Spotlight): bring her back and open Settings. The menu bar icon is not
+// enough on its own: macOS hides menu bar icons that don't fit beside the notch, without telling the app.
+function reopen() {
+  if (!app.isReady()) return
+  showCharacter()
+  openSettings()
+}
+app.on('activate', reopen)
+app.on('second-instance', reopen)
+app.on('window-all-closed', () => {}) // keep running when Settings closes
+
 app.on('before-quit', () => { agent?.close().catch(() => {}) })
