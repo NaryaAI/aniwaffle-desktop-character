@@ -329,6 +329,8 @@ app.whenReady().then(() => {
     if (!file.startsWith(root + path.sep)) return new Response('not found', { status: 404 })
     return net.fetch(pathToFileURL(file).href)
   })
+  // `npm start` runs Electron's own app: give it Lumi's Dock icon, as the packaged app has.
+  if (!app.isPackaged) app.dock?.setIcon(path.join(root, 'build/icon.png'))
   loadSettings()
   tray = new Tray(nativeImage.createFromPath(path.join(root, 'assets/lumi/tray.png')))
   tray.setToolTip('Lumi')
