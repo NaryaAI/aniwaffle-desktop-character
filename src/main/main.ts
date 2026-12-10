@@ -1,4 +1,4 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, screen, systemPreferences, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, protocol, screen, systemPreferences, Tray } from 'electron'
 import electronUpdater from 'electron-updater'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -180,6 +180,13 @@ on('spoken', (ev) => {
 })
 on('mode', (next) => setMode(next === 'call' ? 'call' : 'ptt'))
 on('open-settings', () => openSettings())
+on('quit', async () => {
+  const ask: Electron.MessageBoxOptions = {
+    type: 'question', message: t('quit.ask'), detail: t('quit.detail'), buttons: [t('quit.yes'), t('quit.no')], defaultId: 0, cancelId: 1,
+  }
+  const { response } = await (settingsWin && !settingsWin.isDestroyed() ? dialog.showMessageBox(settingsWin, ask) : dialog.showMessageBox(ask))
+  if (response === 0) app.quit()
+})
 handle('mic-access', async () => (process.platform !== 'darwin' || systemPreferences.askForMediaAccess('microphone')))
 
 // window dragging and click-through on transparent pixels

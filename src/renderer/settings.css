@@ -41,6 +41,7 @@ footer {
   position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px;
   padding: 12px 20px; background: rgb(247 249 255 / 0.94); border-top: 1px solid var(--line);
 }
+#quit { margin: 0; color: var(--muted); }
 #result { flex: 1; font-size: 13px; color: var(--muted); }
 #result.error { color: #c2416b; }
 #save { border: 0; border-radius: 999px; background: var(--blue); color: white; padding: 9px 22px; font: inherit; cursor: pointer; }

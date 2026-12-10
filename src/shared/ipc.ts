@@ -86,6 +86,8 @@ export interface FromPage {
   'drag-start': []
   drag: [dx: number, dy: number]
   pass: [on: boolean]
+  /** from Settings: ask, then quit the whole app */
+  quit: []
 }
 
 /** page → main → page */
