@@ -257,6 +257,9 @@ function createCharacter() {
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false,
     maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, acceptFirstMouse: true,
     alwaysOnTop: true, title: 'Lumi', show: false,
+    // macOS keeps a window's top edge below the menu bar; the space above her is for the bubble, so that stopped her
+    // head ~200 px short of the top (a drag up there flickered, then snapped back).
+    enableLargerThanScreen: true,
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
   })
   win.setAlwaysOnTop(true, 'floating')
