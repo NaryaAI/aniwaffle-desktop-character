@@ -1,7 +1,7 @@
 {
   "name": "aniwaffle-desktop-character",
   "productName": "Lumi",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Lumi, the Aniwaffle mascot, as a desktop character you can talk to.",
   "type": "module",
