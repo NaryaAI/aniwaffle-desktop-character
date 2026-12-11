@@ -56,7 +56,11 @@ python3 scripts/build-character.py --src path/to/miko-art/ --name "Miko" --previ
 
 Then restart the app (`npm start`) and select your character in **Settings → Character**.
 
-- Full artwork, prompting, and optional motion-clip instructions: [`docs/CUSTOM_CHARACTER.md`](docs/CUSTOM_CHARACTER.md)
+Built-in example (`assets/characters/yukino/`, generated from 6 images with zero video clips):
+
+<img src="docs/yukino-example.png" width="760" alt="Yukino character pack preview showing neutral, mouth-open, smile-open, proud (blink), laugh, sparkle, and avatar + tray">
+
+- Real Yukino walkthrough, artwork/video prompts, and voice/model/persona configuration: [`docs/CUSTOM_CHARACTER.md`](docs/CUSTOM_CHARACTER.md)
 - Step-by-step playbook for coding agents: [`AGENTS.md`](AGENTS.md)
 
 ## How it works

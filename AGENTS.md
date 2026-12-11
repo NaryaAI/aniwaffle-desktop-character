@@ -114,22 +114,36 @@ Only needed if the user wants animated arm/body gestures in addition to still ex
 
 ---
 
-### Step 4: Configure persona & voice (optional)
+### Step 4: Configure voice, models (TTS & LLM), and persona
 
-Users can already change **Character**, **Aniwaffle TTS voice**, **LLM**, **Speech recognition**, and **Persona** directly in the app's Settings window with zero code changes.
+Users can change **Character**, **Aniwaffle TTS voice**, **Aniwaffle TTS model**, **LLM provider/model**, **Speech recognition**, and **Persona** directly in the app's Settings window at any time.
 
-To set good defaults for a new character pack, either pass `--voice-id` and `--persona` to `scripts/build-character.py` or edit `assets/characters/<id>/character.json`:
+When the user asks you to pre-configure these defaults in the repo or for their new character pack:
 
-```json
-{
-  "id": "miko",
-  "name": "Miko",
-  "defaultVoiceId": "builtin_voice_065",
-  "defaultPersona": "You are Miko, ..."
-}
-```
+1. **Per-character defaults (`assets/characters/<id>/character.json`)** (or pass `--voice-id` and `--persona` to `scripts/build-character.py`):
+   ```json
+   {
+     "id": "miko",
+     "name": "Miko",
+     "defaultVoiceId": "builtin_voice_065",
+     "defaultPersona": "You are Miko, a warm and cheerful desktop companion.\nWhatever language the user speaks, reply in casual spoken Japanese, short (1 to 3 sentences)."
+   }
+   ```
+   - To choose a voice ID, use one provided by the user from Aniwaffle Studio Voices, or (if `ANIWAFFLE_API_KEY` is set) list voices via `GET https://aniwaffle.com/v1/voices`.
+   - To change the speaking language or tone, write it explicitly in `defaultPersona` (e.g. English, Japanese, Chinese, short 1 to 3 sentence replies). `waffleTagRules` and `ACTING_RULES` in `src/main/agent.ts` are appended automatically.
+2. **App-level model & provider defaults (`DEFAULTS` in `src/main/main.ts`, presets in `src/main/agent.ts`)**:
+   - **Aniwaffle TTS model** (`DEFAULTS.aniwaffle.model`, keys of `WAFFLE_MODELS` in `src/main/agent.ts`):
+     - `'waffle:0.1-flash-preview'` (Mono Flash, fastest default)
+     - `'waffle:0.1-preview'` (Mono)
+     - `'waffle:0.1-stereo-preview'` (Stereo spatial audio; `src/main/agent.ts` automatically enables `<left:near>`, `<right:near>`, `<center>` position tag instructions when `'stereo'` is in the model id)
+   - **Aniwaffle server** (`DEFAULTS.aniwaffle.baseUrl`): `'https://aniwaffle.com'` or `'https://jp.aniwaffle.com'`.
+   - **LLM provider & model** (`DEFAULTS.llm.provider` / `DEFAULTS.llm.model`, presets in `LLM_PROVIDERS` in `src/main/agent.ts`): `openai` (`gpt-4.1-mini`), `anthropic` (`claude-haiku-5-5`), `gemini` (`gemini-3.5-flash`), `xai` (`grok-4.20-0309-non-reasoning`), `groq` (`openai/gpt-oss-120b`). Leave `DEFAULTS.llm.model` empty to use the provider's preset model, or set it to a specific model name.
+   - **Speech recognition** (`DEFAULTS.asr.provider`): `soniox`, `openai`, `groq`, or `none`.
+   - **Note on existing saved settings**: If the user already saved Settings before, their local `settings.json` (in Electron's `userData` folder) overrides `DEFAULTS`. Tell them which fields to verify or re-save in Settings if needed.
 
 Do **not** hardcode character-specific logic into `src/` unless the user explicitly asks to customize app behavior (`src/renderer/character.ts` for new CSS moves/tag mappings, `src/shared/gestures.ts` for custom gesture trigger rules, `src/main/agent.ts` for LLM/tag rules).
+
+**Reference pack check**: Inspect `assets/characters/yukino/` (and `docs/yukino-example.png`) as the concrete still-only benchmark: 6 source images (`neutral`, `mouth-open`, `smile-open`, `blink`, `laugh`, `sparkle`) built into a ~780 KB pack with zero video clips and zero source code edits.
 
 ---
 
