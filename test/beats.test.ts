@@ -20,3 +20,10 @@ test('where her voice is: the tags and punctuation after the last finished word 
   assert.equal(reachedIn('今日はね。<happy>やったー！</happy>', '今日はね'), '今日はね。<happy>')
   assert.equal(reachedIn('やったー！すごい', 'やったー'), 'やったー！')
 })
+
+test('stereo position tags nest cleanly with emotion tags and disappear from spoken text', () => {
+  const text = '<left:near><whispering>ひみつだよ。</whispering></left:near> <right:far><happy>やっほー！</happy></right:far>'
+  assert.deepEqual(actingAt(text, ''), { spans: ['left:near', 'whispering'], sounds: [] })
+  assert.deepEqual(actingAt(text, '<left:near><whispering>ひみつだよ'), { spans: ['right:far', 'happy'], sounds: [] })
+  assert.deepEqual(actingAt(text, text), { spans: [], sounds: [] })
+})

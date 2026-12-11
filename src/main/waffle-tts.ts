@@ -1,8 +1,8 @@
 // Waffle TTS for LiveKit Agents, over the public /v1/tts/stream WebSocket.
 // One request per reply: text deltas go in as the LLM writes them, and each sentence
 // whose Waffle tags are closed is flushed so it is spoken right away.
-import { APIConnectionError, APIStatusError, AudioByteStream, shortuuid, tts, type APIConnectOptions } from '@livekit/agents'
-import type { AudioFrame } from '@livekit/rtc-node'
+import { APIConnectionError, APIStatusError, shortuuid, tts, type APIConnectOptions } from '@livekit/agents'
+import { AudioFrame } from '@livekit/rtc-node'
 import { createRequire } from 'node:module'
 import WebSocket from 'ws'
 
@@ -143,13 +143,64 @@ async function publish(put: (audio: tts.SynthesizedAudio) => void, signal: Abort
 const connect = (config: WaffleConfig) =>
   new WebSocket(config.url, { headers: { Authorization: `Bearer ${config.apiKey}`, 'User-Agent': USER_AGENT } })
 
+/**
+ * Slices raw signed 16-bit interleaved PCM into fixed-length AudioFrames.
+ * Replaces @livekit/agents' AudioByteStream, which passes bytes / 2 as samplesPerChannel
+ * instead of bytes / (2 * channels) and reports double duration for stereo audio.
+ */
+export class PcmFrames {
+  #rate: number
+  #channels: number
+  #bytesPerFrame: number
+  #buf: Uint8Array = new Uint8Array(0)
+
+  constructor(sampleRate: number, channels: number, samplesPerChannel: number) {
+    this.#rate = sampleRate
+    this.#channels = channels
+    this.#bytesPerFrame = channels * samplesPerChannel * 2
+  }
+
+  get channels(): number { return this.#channels }
+
+  write(chunk: Uint8Array): AudioFrame[] {
+    if (!chunk.byteLength) return []
+    const combined = new Uint8Array(this.#buf.byteLength + chunk.byteLength)
+    combined.set(this.#buf)
+    combined.set(chunk, this.#buf.byteLength)
+    let offset = 0
+    const frames: AudioFrame[] = []
+    while (combined.byteLength - offset >= this.#bytesPerFrame) {
+      const slice = combined.slice(offset, offset + this.#bytesPerFrame)
+      frames.push(new AudioFrame(new Int16Array(slice.buffer), this.#rate, this.#channels, slice.byteLength / (2 * this.#channels)))
+      offset += this.#bytesPerFrame
+    }
+    this.#buf = combined.subarray(offset)
+    return frames
+  }
+
+  flush(): AudioFrame[] {
+    const sampleBytes = 2 * this.#channels
+    const usable = this.#buf.byteLength - (this.#buf.byteLength % sampleBytes)
+    if (!usable) {
+      this.#buf = new Uint8Array(0)
+      return []
+    }
+    const slice = this.#buf.slice(0, usable)
+    this.#buf = new Uint8Array(0)
+    return [new AudioFrame(new Int16Array(slice.buffer), this.#rate, this.#channels, usable / sampleBytes)]
+  }
+}
+
 /** One Waffle request on `ws`. Resolves when the server finishes, or quietly when `signal` aborts. */
 async function speak(ws: WebSocket, config: WaffleConfig, texts: AsyncIterable<Text> | Iterable<Text>, signal: AbortSignal, onFrame: (frame: AudioFrame) => void) {
-  const bytes = new AudioByteStream(RATE, config.channels, FRAME)
+  let bytes = new PcmFrames(RATE, config.channels, FRAME)
   const finished = new Promise<void>((resolve, reject) => {
     ws.on('message', (data) => {
       const event = JSON.parse(String(data))
       if (event.event === 'audio') {
+        if (typeof event.channels === 'number' && event.channels > 0 && event.channels !== bytes.channels) {
+          bytes = new PcmFrames(RATE, event.channels, FRAME)
+        }
         for (const frame of bytes.write(Buffer.from(event.audio, 'base64'))) onFrame(frame)
       } else if (event.event === 'finish') {
         for (const frame of bytes.flush()) onFrame(frame)
