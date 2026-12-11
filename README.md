@@ -1,5 +1,7 @@
 # Aniwaffle Desktop Character
 
+**Download:** [macOS & Windows installers (Latest Release)](https://github.com/NaryaAI/aniwaffle-desktop-character/releases/latest) · [Watch demo](https://aniwaffle.com/app/examples/desktop-character) · [Get an Aniwaffle API key](https://aniwaffle.com/app/keys)
+
 An expressive AI character that lives on your desktop. Type or talk to her: she replies with **Aniwaffle TTS** voice acting (emotions, laughter, whispers, spatial audio) and acts out her lines with lip-sync, expressions, and optional hand gestures.
 
 The app runs locally on **macOS (Apple Silicon)** and **Windows (x64)**. It connects only to Aniwaffle, the LLM and speech-recognition providers you add keys for, and (for installed builds) the app's auto-update feed.
