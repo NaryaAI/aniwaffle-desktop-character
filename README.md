@@ -5,8 +5,8 @@ An expressive AI character that lives on your desktop. Type or talk to her: she 
 The app runs locally on **macOS (Apple Silicon)** and **Windows (x64)**. It connects only to Aniwaffle, the LLM and speech-recognition providers you add keys for, and (for installed builds) the app's auto-update feed.
 
 It ships with two built-in characters you can switch between in Settings:
-- **Lumi** (`assets/characters/lumi/`) — full example with aligned expression layers + 11 motion gesture clips.
-- **Yukino** (`assets/characters/yukino/`) — lightweight still-only starter pack (1 base illustration + 5 expression layers, zero video clips) showing how easy it is to add your own character.
+- **Lumi** (`assets/characters/lumi/`): full example with aligned expression layers and 11 motion gesture clips.
+- **Yukino** (`assets/characters/yukino/`): lightweight still-only starter pack (1 base illustration and 5 expression layers, zero video clips) showing how easy it is to add your own character.
 
 <img src="docs/lumi-speaking.png" width="240" alt="Desktop character answering in a speech bubble"> <img src="docs/settings.png" width="320" alt="The Settings window">
 
@@ -37,12 +37,12 @@ The Settings UI supports **EN | 日本語** (top-right toggle) and defaults to y
 
 - **Move & type:** hover to reveal the input bar, click the character to type, or drag her anywhere on screen. Transparent pixels click straight through to windows behind her.
 - **Hold to speak:** click the character and hold `Space` while the input box is empty, then release to send. From any other app, press `⌥⇧Space` (`Alt+Shift+Space` on Windows) to start talking and press it again to send.
-- **Live call:** click the phone button for hands-free voice chat. Talk anytime — speaking while she talks naturally interrupts her.
+- **Live call:** click the phone button for hands-free voice chat. Talk anytime; speaking while she talks naturally interrupts her.
 - **Tray / menu bar:** Hide or Show the character, open Settings, or Quit. On macOS, the app hides its Dock icon while Settings is closed so the character can stay above full-screen windows; opening the app again from Finder or Spotlight brings her back and opens Settings.
 
 ## Add your own character
 
-You can drop any character illustration into this app — starting from **a single image** (for breathing + talking + body reactions immediately) or a small folder of **aligned expression images** (for lip-sync, blinking, laughing, and sparkle eyes), with optional green-screen gesture videos.
+You can drop any character illustration into this app, starting from **a single image** (for breathing, talking, and body reactions immediately) or a small folder of **aligned expression images** (for lip-sync, blinking, laughing, and sparkle eyes), with optional green-screen gesture videos.
 
 Every character pack lives in its own folder under `assets/characters/<id>/` and is **auto-discovered in Settings → Character** with zero code edits.
 
@@ -83,7 +83,7 @@ ANIWAFFLE_API_KEY=… DESKTOP_CHARACTER_LLM_PROVIDER=openai DESKTOP_CHARACTER_LL
 
 - `ANIWAFFLE_URL`: overrides the Aniwaffle server for `ANIWAFFLE_API_KEY` (default `https://aniwaffle.com`).
 - `DESKTOP_CHARACTER_LLM_PROVIDER`: one of `openai`, `anthropic`, `gemini`, `xai`, `groq`. Optional: `DESKTOP_CHARACTER_LLM_MODEL`.
-- `npm start` and an installed copy share `settings.json` and enforce a single instance — quit any installed copy before running `npm start`.
+- `npm start` and an installed copy share `settings.json` and enforce a single instance. Quit any installed copy before running `npm start`.
 
 ### Packaging & auto-updates
 

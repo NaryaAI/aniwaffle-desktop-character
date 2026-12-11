@@ -2,8 +2,8 @@
 
 This repository is a complete local desktop voice-character app powered by **Aniwaffle TTS**. Character packs live under `assets/characters/<id>/` and are **auto-discovered** in **Settings → Character** with zero application code changes required.
 
-- `assets/characters/lumi/` — full showcase pack (expressions + 11 VP9 motion clips).
-- `assets/characters/yukino/` — lightweight still-only reference pack (neutral + 5 expression layers, zero video clips).
+- `assets/characters/lumi/`: full showcase pack (expressions + 11 VP9 motion clips).
+- `assets/characters/yukino/`: lightweight still-only reference pack (neutral + 5 expression layers, zero video clips).
 
 Use this playbook whenever a user asks you to put their own character image into the app, create expression layers, add optional gesture clips, or customize behavior.
 
@@ -15,7 +15,7 @@ Use this playbook whenever a user asks you to put their own character image into
 
 Look at what the user provided:
 
-1. **A character reference sheet (multiple angles / turnaround / small expression panels)**
+1. **A character reference sheet (multiple angles, turnaround, or small expression panels)**
    - Do **not** pass a multi-view turnaround sheet directly to `build-character.py` as `neutral`.
    - Either crop out a clean front standing pose (if high-res and clean), or use an image generation/editing model (or ask the user to generate one using the prompt in `docs/CUSTOM_CHARACTER.md`) to produce a clean **3:4 front-facing upper-body/thigh-up standing portrait (`neutral.png`) on a flat solid chroma-key bright green (`#00FF00`) background** with the character centered and ~10% headroom above hair/ears/buns.
 2. **A single standing character image (PNG/JPG/WebP, transparent or plain background)**
@@ -25,7 +25,7 @@ Look at what the user provided:
 
 ---
 
-### Step 2A: Fast path — single image working in 30 seconds
+### Step 2A: Fast path (single image working in 30 seconds)
 
 Requires Python 3 with `pillow` and `numpy` (`pip install pillow numpy`).
 
@@ -42,16 +42,16 @@ What `scripts/build-character.py` automatically does (no manual pixel coordinate
 - Writes `assets/characters/miko/`:
   - `neutral.webp`
   - `layers.json`
-  - `clips/clips.json` (`{}` — still-only mode)
+  - `clips/clips.json` (`{}`, still-only mode)
   - `avatar.png` (full uncut head + hair for Settings)
-  - `tray.png` & `tray@2x.png` (circular face icon for tray / menu bar)
+  - `tray.png` & `tray@2x.png` (head-and-face-only icon for tray / menu bar, no neck or shoulders)
   - `character.json` (name, default Aniwaffle voice ID, default persona)
 
 Visually inspect `/tmp/miko-preview.png` to verify clean background removal and uncut head framing.
 
 ---
 
-### Step 2B: Full expression pack (recommended — lip-sync, blinks & emotion tags)
+### Step 2B: Full expression pack (recommended: lip-sync, blinks & emotion tags)
 
 To give the character natural speaking mouths, blinking, laughing, and starry-eye reactions, put `neutral` plus any subset of pixel-locked expression edits in one folder:
 
@@ -86,24 +86,31 @@ python3 scripts/build-character.py \
 - Check that no green/background halo remains on hair or clothing edges.
 - Check that `mouth-open` and `smile-open` sit seamlessly on the face without clipping the chin or nose.
 - Check that `proud` (blink), `laugh`, and `sparkle` keep the exact same head/hair alignment with no seam.
-- Check that `avatar.png` shows the entire head and hair (ears, buns, bows) without cropping them off.
+- Check that `avatar.png` and `tray@2x.png` show the entire head and hair (ears, buns, bows) without cropping them off.
 
 ---
 
 ### Step 3: Optional motion gesture clips (`scripts/build-clips.py`)
 
-Only needed if the user wants animated arm/body gestures in addition to still expressions. Otherwise leave `clips/clips.json` as `{}` (the default — works just like `yukino`).
+Only needed if the user wants animated arm/body gestures in addition to still expressions. Otherwise leave `clips/clips.json` as `{}` (the default, just like `yukino`).
 
-If the user provides green-screen gesture videos (`hello.mp4`, `nod.mp4`, `point.mp4`, `cheer.mp4`, `bye.mp4`, `listen.mp4`, `ask.mp4`, `onemore.mp4`, `size.mp4`, `me.mp4`, `startle.mp4`) created using the First+Last-Frame prompts in [`docs/CUSTOM_CHARACTER.md`](docs/CUSTOM_CHARACTER.md):
-
-```bash
-# Requires: pip install opencv-python-headless pillow numpy, plus ffmpeg with libvpx-vp9
-python3 scripts/build-clips.py \
-  --character miko \
-  --clips-dir path/to/miko-clips/
-```
-
-`scripts/build-clips.py` reads `assets/characters/<id>/neutral.webp` and `layers.json` automatically — no hardcoded coordinates to edit. Check that `lost == 0` in the printed report and visually inspect a couple frames of the resulting `.webm` clips to verify clean closed mouths and transparent edges.
+1. **Export the exact green-screen First/Last-Frame reference image** from the user's character pack first:
+   ```bash
+   python3 scripts/build-clips.py --character miko --export-still /tmp/miko-still.png
+   ```
+2. **Guide the user on generating clips** using the full model list, settings, and quality checklist in [`docs/CUSTOM_CHARACTER.md`](docs/CUSTOM_CHARACTER.md):
+   - Use any image-to-video model that supports **First + Last Frame** mode (such as **Seedance, Kling, Hailuo / MiniMax, Wan, Veo, or Runway**).
+   - Upload that exact same `/tmp/miko-still.png` as **both the First Frame and the Last Frame**, set **3:4 portrait**, **4–5 seconds**, and **audio off**.
+   - Emphasize the key constraints: flat solid `#00FF00` green background (no shadows or gradients), locked static camera (no zoom/pan), keep hands and elbows inside the frame, keep the mouth closed and keep hands away from covering the face/mouth, and keep lighting consistent.
+   - Save files named after the gesture (`hello.mp4`, `nod.mp4`, `cheer.mp4`, `bye.mp4`, etc.).
+3. **Process the videos into the character pack**:
+   ```bash
+   # Requires: pip install opencv-python-headless pillow numpy, plus ffmpeg with libvpx-vp9
+   python3 scripts/build-clips.py \
+     --character miko \
+     --clips-dir path/to/miko-clips/
+   ```
+   `scripts/build-clips.py` reads `assets/characters/<id>/neutral.webp` and `layers.json` automatically with no hardcoded coordinates to edit. Check that `lost == 0` in the printed report and visually inspect several decoded frames from the resulting `.webm` clips to confirm clean green-screen removal, accurate face alignment, and a clean closed mouth with no grey smudge.
 
 ---
 

@@ -1,10 +1,10 @@
 # Make It Your Own Character
 
-Every character in Aniwaffle Desktop Character is a self-contained folder under `assets/characters/<id>/`. Drop a new folder in, restart the app, and it appears automatically in **Settings → Character** — no code changes required.
+Every character in Aniwaffle Desktop Character is a self-contained folder under `assets/characters/<id>/`. Drop a new folder in, restart the app, and it appears automatically in **Settings → Character** with no code changes required.
 
 Compare the two built-in examples in this repo:
-- **`assets/characters/yukino/`** — minimal still-only pack (base pose + 5 expression layers, ~780 KB, zero video clips). Start here!
-- **`assets/characters/lumi/`** — full showcase pack (base pose + 7 expression layers + 11 transparent motion clips).
+- **`assets/characters/yukino/`**: minimal still-only pack (base pose + 5 expression layers, ~780 KB, zero video clips). Start here!
+- **`assets/characters/lumi/`**: full showcase pack (base pose + 7 expression layers + 11 transparent motion clips).
 
 ---
 
@@ -33,7 +33,7 @@ Run `npm start`, open **Settings → Character**, and pick **Miko**. She will al
 
 To add animated lip-sync, natural blinking, laughing, and starry eyes, place `neutral` plus any subset of expression images in one folder and re-run the exact same script.
 
-### Recommended starter set (6 images — same setup as Yukino)
+### Recommended starter set (6 images, same setup as Yukino)
 
 | File (`.png`/`.jpg`/`.webp`) | What changes | Triggered by |
 | --- | --- | --- |
@@ -95,19 +95,44 @@ python3 scripts/build-character.py \
 
 ## Option C: Add motion gesture clips (optional)
 
-If you want your character to wave, nod, point, or cheer while talking (like Lumi), generate 4–5 second gesture videos on a flat `#00FF00` green screen using **First + Last Frame mode** (passing your green-screen `neutral` as both the first AND last frame so every clip starts and ends seamlessly in her standing pose).
+If you want your character to wave, nod, point, or cheer while talking (like Lumi), you can generate short green-screen gesture videos and process them into transparent VP9 `.webm` clips.
 
-### Shared video prompt prefix
+### 1. Export your green-screen reference still
+
+First, export your character's `neutral.webp` onto a flat solid `#00FF00` chroma-key green background at the exact 3:4 canvas framing:
+
+```bash
+python3 scripts/build-clips.py --character miko --export-still /tmp/miko-still.png
+```
+
+### 2. Recommended video models & settings
+
+Use any image-to-video platform that supports **First + Last Frame** mode, such as **Seedance, Kling, Hailuo (MiniMax), Wan, Veo, or Runway**:
+
+- **First Frame AND Last Frame:** upload the exact same `/tmp/miko-still.png` for both. This forces every gesture to begin and finish in her exact resting pose with no jump when returning to stills.
+- **Aspect ratio:** `3:4` portrait (matching `neutral.webp`).
+- **Duration:** `4–5 seconds` per gesture.
+- **Audio:** off / muted (the app plays live Aniwaffle TTS).
+
+### 3. Quality checklist (what to avoid)
+
+- **Flat `#00FF00` background only:** reject clips with shadows, gradients, vignettes, or floor lighting on the green screen, which leave green fringes after keying.
+- **Locked static camera:** reject clips with camera zoom, pan, tilt, or framing drift.
+- **Keep hands inside the frame:** wide gestures whose elbows or fingers cross the left/right edges will look clipped on the desktop.
+- **Closed mouth & unobstructed face:** the app overlays live lip-sync mouths onto her tracked face; reject clips where her mouth opens wide or her hand passes directly in front of her mouth/eyes.
+- **Consistent lighting and palette:** avoid heavy lighting shifts or outfit color drift compared to `still.png`.
+
+### 4. Shared video prompt prefix
 
 ```text
 Flat solid chroma-key bright green (#00FF00) background with no shadows,
 gradients, or lighting falloff. Locked static camera with no zoom, pan, or tilt.
-Keep the exact same character design, proportions, hair, and outfit from the
-reference frame. Keep elbows tucked close so hands and fingers never leave the
-frame. Keep her mouth gently closed throughout the clip.
+Keep the exact same character design, proportions, hair, outfit, and lighting
+from the reference frame. Keep elbows tucked close so hands and fingers stay
+inside the frame. Keep her mouth gently closed and never cover her face.
 ```
 
-### Starter gesture clips (name files `<gesture>.mp4`)
+### 5. Starter gesture clips (name files `<gesture>.mp4`)
 
 - **`hello.mp4`**: `Raise one hand beside her shoulder and wave warmly with an open palm while keeping the other arm relaxed at her side, then return cleanly to the resting pose.`
 - **`nod.mp4`**: `Keep both arms relaxed at her sides. Lean slightly forward and give two gentle friendly nods, then return to the resting pose.`
@@ -115,7 +140,7 @@ frame. Keep her mouth gently closed throughout the clip.
 - **`cheer.mp4`**: `Raise one hand in front of her chest into a small energetic fist pump with a cheerful nod while the other arm stays down, then return to rest.`
 - **`bye.mp4`**: `Raise one hand beside her face and wave goodbye happily with a slight head tilt while the other arm stays down, then lower the hand back to rest.`
 
-### Process clips into your character pack
+### 6. Process clips into your character pack
 
 ```bash
 pip install opencv-python-headless pillow numpy   # plus ffmpeg with libvpx-vp9
@@ -124,7 +149,7 @@ python3 scripts/build-clips.py \
   --clips-dir path/to/miko-clips/
 ```
 
-`build-clips.py` reads `assets/characters/miko/neutral.webp` and `layers.json` automatically, tracks the face frame by frame, ensures a clean closed mouth across every frame so live lip-sync overlays stay crisp, keys the green screen, color-matches to `neutral.webp`, and writes transparent VP9 `.webm` clips plus `clips/clips.json`.
+`build-clips.py` reads `assets/characters/miko/neutral.webp` and `layers.json` automatically, tracks the face frame by frame, ensures a clean closed mouth across every frame so live lip-sync overlays stay crisp, keys the green screen, color-matches to `neutral.webp`, and writes transparent VP9 `.webm` clips plus `clips/clips.json`. Check that `lost == 0` in the printed report and visually inspect a few decoded frames before shipping.
 
 ---
 
@@ -136,7 +161,7 @@ Clone this repo and paste this into your coding agent (along with your character
 Read AGENTS.md and docs/CUSTOM_CHARACTER.md.
 
 I want to add my own character to Aniwaffle Desktop Character using this image: [attach or paste image path].
-Her name is [Name] and her vibe is [2–3 personality traits].
+Her name is [Name] and her vibe is [2-3 personality traits].
 
 1. Build her character pack into assets/characters/<id>/ using scripts/build-character.py
    (if you have an image-editing tool, generate the 5 aligned expression edits on #00FF00 green first;

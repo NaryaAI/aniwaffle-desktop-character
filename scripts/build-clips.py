@@ -12,10 +12,14 @@ Per frame:
   4. Writes per-frame face matrices and brightness gain into assets/characters/<id>/clips/clips.json.
 
 Usage:
+  # 1. Export a flat #00FF00 green-screen still to upload as First + Last Frame in your video model:
+  python3 scripts/build-clips.py --character mychar --export-still /tmp/mychar-still.png
+
+  # 2. Process the generated green-screen gesture videos into transparent VP9 clips + clips.json:
   python3 scripts/build-clips.py --character mychar --clips-dir path/to/videos
   python3 scripts/build-clips.py --character mychar --clips-dir path/to/videos hello nod
 
-Dependencies: opencv-python-headless, pillow, numpy, and ffmpeg with libvpx-vp9.
+Dependencies: pillow (for --export-still); opencv-python-headless, pillow, numpy, and ffmpeg with libvpx-vp9 (for building clips).
 """
 from __future__ import annotations
 
@@ -318,10 +322,33 @@ def build_clip(
 def main() -> None:
     p = argparse.ArgumentParser(description="Build transparent VP9 motion clips for a character pack.")
     p.add_argument("--character", required=True, help="Character folder id under assets/characters/<id>")
-    p.add_argument("--clips-dir", required=True, help="Directory with <gesture>.mp4 videos (e.g. hello.mp4, nod.mp4)")
+    p.add_argument("--export-still", default="", help="Export a 3:4 #00FF00 green-screen still PNG from neutral.webp for First+Last-Frame video generation, then exit")
+    p.add_argument("--clips-dir", default="", help="Directory with <gesture>.mp4 videos (e.g. hello.mp4, nod.mp4)")
     p.add_argument("--still", default="", help="Optional reference still image on green screen matching the clips' framing")
     p.add_argument("names", nargs="*", help="Optional subset of gesture names to build (default: all matching videos)")
     args = p.parse_args()
+
+    char_dir = Path("assets/characters") / args.character
+    neutral_path = char_dir / "neutral.webp"
+    layers_path = char_dir / "layers.json"
+    if not neutral_path.exists() or not layers_path.exists():
+        raise SystemExit(f"Character pack not found at {char_dir}. Run scripts/build-character.py first.")
+
+    if args.export_still:
+        try:
+            from PIL import Image as PilImage
+        except ImportError as exc:
+            raise SystemExit(f"Missing dependency ({exc}). Install with: pip install pillow") from exc
+        fg = PilImage.open(neutral_path).convert("RGBA")
+        bg = PilImage.new("RGBA", fg.size, (0, 255, 0, 255))
+        out_still = Path(args.export_still)
+        out_still.parent.mkdir(parents=True, exist_ok=True)
+        PilImage.alpha_composite(bg, fg).convert("RGB").save(out_still)
+        print(f"Exported green-screen First/Last-Frame still -> {out_still} ({fg.size[0]}x{fg.size[1]})")
+        return
+
+    if not args.clips_dir:
+        raise SystemExit("Provide --clips-dir <dir> to process videos, or --export-still <path.png> to export a green-screen still.")
 
     global cv2, np, Image
     try:
@@ -332,12 +359,6 @@ def main() -> None:
         raise SystemExit(
             f"Missing dependency ({exc}). Install with: pip install opencv-python-headless pillow numpy"
         ) from exc
-
-    char_dir = Path("assets/characters") / args.character
-    neutral_path = char_dir / "neutral.webp"
-    layers_path = char_dir / "layers.json"
-    if not neutral_path.exists() or not layers_path.exists():
-        raise SystemExit(f"Character pack not found at {char_dir}. Run scripts/build-character.py first.")
 
     still_bgra = load_rgba(neutral_path)
     ah, aw = still_bgra.shape[:2]
