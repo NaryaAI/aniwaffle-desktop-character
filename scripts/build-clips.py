@@ -86,8 +86,8 @@ def make_masks(aw: int, ah: int, mouth_box: tuple[int, int, int, int]):
     mask = cv2.GaussianBlur(mask, (0, 0), 5)
 
     closed_oval = np.zeros((ah, aw), np.float32)
-    cv2.ellipse(closed_oval, (cx, cy), (max(8, int(rx * 0.88)), max(6, int(ry * 0.78))), 0, 0, 360, 1, -1)
-    closed_oval = cv2.GaussianBlur(closed_oval, (0, 0), 5)
+    cv2.ellipse(closed_oval, (cx, cy), (max(8, int(rx * 0.58)), max(6, int(ry * 0.50))), 0, 0, 360, 1, -1)
+    closed_oval = cv2.GaussianBlur(closed_oval, (0, 0), 4)
 
     def ellipse(cy_shift: int, fx: float, fy: float):
         m = np.zeros((ah, aw), np.uint8)
@@ -255,13 +255,15 @@ def build_clip(
         y0c, y1c = max(0, min(c0[1], c1[1])), min(H, max(c0[1], c1[1]) + 1)
         x0c, x1c = max(0, min(c0[0], c1[0])), min(W, max(c0[0], c1[0]) + 1)
         v = f[y0c:y1c, x0c:x1c].reshape(-1, 3)
-        g = np.clip(v.mean(0) / np.maximum(s_mean, 1.0), 0.9, 1.1) if len(v) else np.ones(3)
+        # Scalar luminance gain avoids tinting the closed-mouth patch green/purple when cheek patches touch blush or hair;
+        # full-frame palette alignment is handled accurately by colour_map() below.
+        g_scalar = float(np.clip(v.mean() / max(float(s_mean.mean()), 1.0), 0.92, 1.08)) if len(v) else 1.0
         if red >= 0.02:
             f = erase_mouth(f, A, W, H, v.mean(0) if len(v) else s_mean, BIG, MID, CORE)
         else:
             kept += 1
         co = cv2.warpAffine(CLOSED_OVAL, A, (W, H), flags=cv2.INTER_LINEAR)[:, :, None]
-        f = f * (1 - co) + cv2.warpAffine(closed * g, A, (W, H), flags=cv2.INTER_LINEAR) * co
+        f = f * (1 - co) + cv2.warpAffine(closed * g_scalar, A, (W, H), flags=cv2.INTER_LINEAR) * co
         b, gg, r = f[:, :, 0], f[:, :, 1], f[:, :, 2]
         alpha = 1 - np.clip((gg - np.maximum(r, b) - 28) / 46, 0, 1)
         # Despill only near keyed alpha edges so mint/green eyes and accessories inside stay intact.
@@ -270,7 +272,7 @@ def build_clip(
         bgra = np.dstack([np.clip(f, 0, 255), alpha * 255]).astype(np.uint8)
         out.append(cv2.warpAffine(bgra, to_clip[:2], (OUT_W, OUT_H), flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP))
         mouth_mats.append((np.linalg.inv(to_clip) @ to3(A))[:2])
-        gain.append(float(g.mean()))
+        gain.append(g_scalar)
 
     # Trim the still tail once the character settles back into rest pose.
     small = np.array([cv2.resize(o, (OUT_W // 4, OUT_H // 4), interpolation=cv2.INTER_AREA) for o in out], np.float32) / 255

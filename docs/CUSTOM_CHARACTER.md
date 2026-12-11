@@ -1,75 +1,72 @@
-# Customize Your Desktop Character
+# Bring Your Own Character
 
 Every character in Aniwaffle Desktop Character is a self-contained folder under `assets/characters/<id>/`. Drop a new folder in, restart the app, and it appears automatically in **Settings → Character** with no code changes required.
 
 Compare the two built-in examples in this repo:
-- **`assets/characters/yukino/`**: minimal still-only pack (base pose + 5 expression layers, ~780 KB, zero video clips).
+- **`assets/characters/yukino/`**: lightweight still-only pack (base pose + 5 expression layers, ~780 KB, zero video clips).
 - **`assets/characters/lumi/`**: full showcase pack (base pose + 7 expression layers + 11 transparent motion clips).
+
+Follow these 3 steps in one continuous coding-agent session to customize everything from voice and personality to your own artwork and optional gesture animations.
 
 ---
 
-## 1. Configure Voice, Models (TTS & LLM), and Persona
+## Step 1: Set up the repo and customize voice, model & personality
 
-You can change **Character**, **Aniwaffle voice**, **Aniwaffle TTS model**, **LLM service/model**, **Speech recognition**, and **Persona** directly in the app's **Settings** window at any time.
-
-If you want your coding agent to update defaults directly in the repository:
+Start by cloning the repo and tuning everything outside the artwork (Aniwaffle voice, Mono or Stereo TTS, LLM, speaking language, and personality):
 
 ```text
 Clone https://github.com/NaryaAI/aniwaffle-desktop-character and read AGENTS.md.
 
-Update the app defaults for me:
-- Aniwaffle voice ID: [paste voice ID from Studio Voices]
-- Aniwaffle TTS model: [Waffle Mono Flash 0.1 Preview / Waffle Mono 0.1 Preview / Waffle Stereo 0.1 Preview]
-- LLM provider & model: [e.g. OpenAI gpt-4.1-mini / Anthropic claude-haiku-5-5 / Google Gemini gemini-3.5-flash / xAI / Groq]
-- Persona & speaking language: [e.g. calm study buddy, replies in short English or Japanese]
+Help me set it up locally and customize the voice, model, and personality:
+- Personality & speaking language: [e.g. warm study buddy who speaks casual English or Japanese]
+- Voice & TTS model: [help me pick an Aniwaffle voice, or switch to Stereo for spatial whispers]
+- LLM: [e.g. OpenAI / Anthropic / Gemini]
 
-Apply these defaults in character.json and src/main/main.ts as documented in AGENTS.md, run npm test, and launch the app.
+Run the tests and launch the app so I can chat right away.
 ```
 
-### Reference map
+You can also change all of these live in the app's **Settings** window anytime. If you want defaults baked into the repo, here is where each setting lives:
 
 | Setting | Where to edit | Values / Notes |
 | --- | --- | --- |
-| Character name, default voice & default persona | `assets/characters/<id>/character.json` | `name`, `defaultVoiceId` (copy any voice ID from Aniwaffle Studio Voices or `GET /v1/voices`, e.g. `builtin_voice_065` for Yukino), `defaultPersona` (personality + speaking language, e.g. Japanese, English, or Chinese) |
-| Default Aniwaffle TTS model | `DEFAULTS.aniwaffle.model` in `src/main/main.ts` | `waffle:0.1-flash-preview` (Mono Flash, fastest), `waffle:0.1-preview` (Mono), or `waffle:0.1-stereo-preview` (Stereo spatial audio, automatically enables `<left:near>` / `<right:near>` / `<center>` position tags) |
+| Character name, default voice & default persona | `assets/characters/<id>/character.json` | `name`, `defaultVoiceId` (copy any voice ID from Studio Voices or `GET /v1/voices`, e.g. `builtin_voice_065` for Yukino), `defaultPersona` (personality + speaking language) |
+| Default Aniwaffle TTS model | `DEFAULTS.aniwaffle.model` in `src/main/main.ts` | `waffle:0.1-flash-preview` (Mono Flash), `waffle:0.1-preview` (Mono), or `waffle:0.1-stereo-preview` (Stereo spatial audio, automatically enables `<left:near>` / `<right:near>` / `<center>` tags) |
 | Default Aniwaffle server | `DEFAULTS.aniwaffle.baseUrl` in `src/main/main.ts` | `https://aniwaffle.com` or `https://jp.aniwaffle.com` |
-| Default LLM provider & model | `DEFAULTS.llm` in `src/main/main.ts` (`LLM_PROVIDERS` in `src/main/agent.ts`) | `openai` (`gpt-4.1-mini`), `anthropic` (`claude-haiku-5-5`), `gemini` (`gemini-3.5-flash`), `xai` (`grok-4.20-0309-non-reasoning`), `groq` (`openai/gpt-oss-120b`), or set `DEFAULTS.llm.model` to another model ID from that provider |
+| Default LLM provider & model | `DEFAULTS.llm` in `src/main/main.ts` (`LLM_PROVIDERS` in `src/main/agent.ts`) | `openai` (`gpt-4.1-mini`), `anthropic` (`claude-haiku-5-5`), `gemini` (`gemini-3.5-flash`), `xai` (`grok-4.20-0309-non-reasoning`), `groq` (`openai/gpt-oss-120b`), or another model ID from that provider |
 | Default speech recognition | `DEFAULTS.asr` in `src/main/main.ts` | `soniox`, `openai`, `groq`, or `none` (typing only) |
-
-Note: If you already saved settings once in the app, your local `settings.json` takes precedence over code defaults until you update it in Settings (or reset the Persona field).
 
 ---
 
-## 2. Bring Your Own Character
+## Step 2: Add your own character from one image
 
-### Prompt for your coding agent (still artwork)
+Continue in the same coding-agent session and attach one standing character illustration:
 
 ```text
-Clone https://github.com/NaryaAI/aniwaffle-desktop-character and read AGENTS.md and docs/CUSTOM_CHARACTER.md.
+Now let's add my own character using the image I attached. Her name is [Name].
 
-Add my character to the app using the image I attached (or at [image path]).
-Name: [Character Name]
-
-Follow AGENTS.md to build her character pack under assets/characters/ with scripts/build-character.py (generate or give me the prompts for the 5 aligned expressions: mouth-open, smile-open, blink, laugh, sparkle), inspect the preview sheet for clean edges and alignment, run npm test, and launch the app so I can pick her in Settings.
+Follow AGENTS.md and docs/CUSTOM_CHARACTER.md to generate the matching expression layers (lip-sync, blink, laugh, sparkle), build her character pack with scripts/build-character.py, verify the cutout and alignment, and launch the app so I can select her in Settings.
 ```
 
-### Option A: Start with 1 image (30 seconds)
+### Real example: Yukino (Input → Output)
 
-If you already have a single front-facing character illustration (transparent PNG, or on a plain solid/green background), you can bring her onto your desktop immediately:
+**Input:** 1 standing illustration of Yukino attached with her name.
+**Output:** `assets/characters/yukino/` (~780 KB, 0 video clips): transparent `neutral.webp`, 5 auto-aligned expression layers (`mouth-open`, `smile-open`, `proud`, `laugh`, `sparkle`), `layers.json`, `character.json`, full-head `avatar.png`, and head-only `tray.png`/`tray@2x.png`.
+
+| Input (1 standing image) | Output (sample transparent layers) |
+| :---: | :---: |
+| <img src="yukino-single-input.jpg" height="260" alt="Single standing illustration of Yukino"> | <img src="yukino-output-2up.png" height="260" alt="Yukino transparent smile-open lip-sync layer and sparkle happy expression layer"> |
+
+### Fast 1-image command vs. full 6-image expression pack
 
 ```bash
 pip install pillow numpy
-python3 scripts/build-character.py \
-  --src path/to/character.png \
-  --name "Miko" \
-  --preview /tmp/miko-preview.png
+
+# Works immediately from 1 standing image (transparent PNG or solid/green background):
+python3 scripts/build-character.py --src path/to/character.png --name "Miko" --preview /tmp/preview.png
+
+# Or from a folder with neutral + aligned expression edits (same setup as Yukino):
+python3 scripts/build-character.py --src path/to/miko-art/ --name "Miko" --preview /tmp/preview.png
 ```
-
-`build-character.py` automatically removes solid `#00FF00` green-screen or flat outer backgrounds, frames onto `970×1280`, and writes `assets/characters/miko/` ready for Settings. She will immediately breathe, speak with Aniwaffle TTS, and react with hops, leans, and scale cues.
-
-### Option B: Add aligned expressions (lip-sync, blinking & emotion tags)
-
-Place `neutral` plus any subset of expression images in one folder and re-run `scripts/build-character.py`.
 
 | File (`.png`/`.jpg`/`.webp`) | What changes | Triggered by |
 | --- | --- | --- |
@@ -80,11 +77,9 @@ Place `neutral` plus any subset of expression images in one folder and re-run `s
 | `laugh` | Eyes squeezed shut happily + soft cheek blush, mouth closed | `[laughing]` |
 | `sparkle` | Bright starry sparkling eyes + soft cheek blush, mouth closed | `<happy>` lines ending in `！` |
 
-Optional extras if you want them: `surprised` (wide surprised eyes for `<surprised>`) and `startled` (comic-shock blank white eyes for `[gasping]` / `<surprised><shouting>`). Any omitted layer is safely skipped.
+Optional extras: `surprised` (`<surprised>`) and `startled` (`[gasping]` / `<surprised><shouting>`). Any omitted layer is safely skipped.
 
-#### Turning a character sheet into `neutral`
-
-If you start from a multi-view character sheet or reference drawing, generate a clean `neutral` base pose first (3:4 portrait, e.g. Nano Banana / GPT Image / Flux Kontext):
+#### Prompting tips: turning a character drawing into `neutral` on green screen
 
 ```text
 Front-facing thigh-up standing anime portrait of the exact character from the
@@ -95,7 +90,7 @@ Clean crisp anime cel-shaded lineart. Placed on a completely flat solid chroma-k
 bright green (#00FF00) background with zero gradients, shadows, or text.
 ```
 
-#### Generating pixel-locked expressions from `neutral`
+#### Prompting tips: generating pixel-locked expressions from `neutral`
 
 Pass **`neutral`** as the image reference into your image editor (keep aspect ratio identical to `neutral`) and use this locked prefix:
 
@@ -113,109 +108,55 @@ Append one target per output image:
 - **`blink`**: `Change ONLY her eyes to be gently closed in a warm, happy curved-arc smile (both eyelids closed smoothly). Keep her closed mouth completely identical to the reference.`
 - **`laugh`**: `Change ONLY her eyes to be squeezed happily shut in joyful curved laughing arcs with a soft rosy cheek blush. Keep her closed mouth completely identical to the reference.`
 - **`sparkle`**: `Change ONLY her eyes to be bright, wide, sparkling with glowing four-point stars inside and add a soft rosy cheek blush. Keep her closed mouth completely identical to the reference.`
-- **`surprised`** *(optional)*: `Change ONLY her eyes to wide bright surprised eyes with slightly raised eyebrows. Keep her closed mouth completely identical to the reference.`
-- **`startled`** *(optional)*: `Change ONLY her eyes to comic-shock blank white eyes with tiny startled pupils. Keep her closed mouth completely identical to the reference.`
 
 ---
 
-## 3. Add Motion Gesture Clips (Optional)
+## Step 3: Add waving & nodding motion clips (optional)
 
-If you want your character to wave, nod, point, or cheer while talking (like Lumi), you can generate short green-screen gesture videos and process them into transparent VP9 `.webm` clips.
-
-### 1. Export your green-screen reference still
-
-```bash
-python3 scripts/build-clips.py --character miko --export-still /tmp/miko-still.png
-```
-
-### 2. Recommended video models & settings
-
-Use any image-to-video platform that supports **First + Last Frame** mode, such as **Seedance, Kling, Hailuo (MiniMax), Wan, Veo, or Runway**:
-
-- **First Frame AND Last Frame:** upload the exact same `/tmp/miko-still.png` for both. This forces every gesture to begin and finish in her exact resting pose with no jump when returning to stills.
-- **Aspect ratio:** `3:4` portrait (matching `neutral.webp`).
-- **Duration:** `4–5 seconds` per gesture.
-- **Audio:** off / muted (the app plays live Aniwaffle TTS).
-
-### 3. Quality checklist (what to avoid)
-
-- **Flat `#00FF00` background only:** reject clips with shadows, gradients, vignettes, or floor lighting on the green screen, which leave green fringes after keying.
-- **Locked static camera:** reject clips with camera zoom, pan, tilt, or framing drift.
-- **Keep hands inside the frame:** wide gestures whose elbows or fingers cross the left/right edges will look clipped on the desktop.
-- **Closed mouth & unobstructed face:** the app overlays live lip-sync mouths onto her tracked face; reject clips where her mouth opens wide or her hand passes directly in front of her mouth/eyes.
-- **Consistent lighting and palette:** avoid heavy lighting shifts or outfit color drift compared to `still.png`.
-
-### 4. Shared video prompt prefix
+Skip this if still layers are enough (like built-in `yukino`). To add animated hand gestures, continue in the same session:
 
 ```text
-Flat solid chroma-key bright green (#00FF00) background with no shadows,
-gradients, or lighting falloff. Locked static camera with no zoom, pan, or tilt.
-Keep the exact same character design, proportions, hair, outfit, and lighting
-from the reference frame. Keep elbows tucked close so hands and fingers stay
-inside the frame. Keep her mouth gently closed and never cover her face.
+Now help me add optional motion clips (hello, nod, cheer, bye) for [Name].
+
+Follow docs/CUSTOM_CHARACTER.md:
+1. Export a flat #00FF00 green-screen reference still from her neutral pose using scripts/build-clips.py --export-still.
+2. Walk me through generating the clips in a First+Last-Frame video model (Seedance, Kling, Hailuo/MiniMax, Wan, Veo, or Runway) with the prompts and rules (same still for First and Last Frame, 3:4 portrait, 4-5s, audio off, flat #00FF00 green, locked camera, hands inside frame, mouth closed and face unobstructed).
+3. Once I save the videos in [path/to/videos/], run scripts/build-clips.py, verify lost == 0 and clean closed-mouth frames, run npm test, and launch the app.
 ```
 
-### 5. Starter gesture clips (name files `<gesture>.mp4`)
+### Real example: Yukino greeting wave (Input → Output → Final effect)
 
-- **`hello.mp4`**: `Raise one hand beside her shoulder and wave warmly with an open palm while keeping the other arm relaxed at her side, then return cleanly to the resting pose.`
-- **`nod.mp4`**: `Keep both arms relaxed at her sides. Lean slightly forward and give two gentle friendly nods, then return to the resting pose.`
-- **`point.mp4`**: `Lift one hand beside her cheek with the index finger pointing upward while keeping the other arm relaxed down, then lower the hand back to rest.`
-- **`cheer.mp4`**: `Raise one hand in front of her chest into a small energetic fist pump with a cheerful nod while the other arm stays down, then return to rest.`
-- **`bye.mp4`**: `Raise one hand beside her face and wave goodbye happily with a slight head tilt while the other arm stays down, then lower the hand back to rest.`
+| 1. Input (`--export-still` + prompt) | 2. Output (`scripts/build-clips.py`) | 3. Final effect (wave + live lip-sync) |
+| :---: | :--- | :---: |
+| <img src="yukino-clip-still.jpg" height="250" alt="Yukino flat green-screen reference still"> | `assets/characters/yukino/clips/`<br>• `hello.webm` (672 KB, VP9 + alpha)<br>• `clips.json` (120 frames, `lost: 0`)<br><br>Green screen keyed, closed mouth cleaned per frame, and face transform tracked for live mouth overlays. | <img src="yukino-clip-result.gif" height="250" alt="Yukino waving on a transparent background with live lip-sync"> |
 
-### 6. Process clips into your character pack
+### Exact commands & video rules
 
-```bash
-pip install opencv-python-headless pillow numpy   # plus ffmpeg with libvpx-vp9
-python3 scripts/build-clips.py \
-  --character miko \
-  --clips-dir path/to/miko-clips/
-```
-
-`build-clips.py` reads `assets/characters/miko/neutral.webp` and `layers.json` automatically, tracks the face frame by frame, ensures a clean closed mouth across every frame so live lip-sync overlays stay crisp, keys the green screen, color-matches to `neutral.webp`, and writes transparent VP9 `.webm` clips plus `clips/clips.json`. Check that `lost == 0` in the printed report and visually inspect a few decoded frames before shipping.
-
----
-
-## 4. Real Example: Yukino (Input → Expected Output)
-
-Here is what happens end to end when you hand your coding agent a single character reference sheet using the prompt in Section 2. The result is committed in [`assets/characters/yukino/`](../assets/characters/yukino/).
-
-### Input (What you give the agent)
-
-One character design sheet attached with the character prompt (`Name: Yukino`):
-
-<img src="yukino-input.jpg" width="520" alt="Yukino original character design sheet given to the coding agent as input">
-
-### Expected output (What the agent builds)
-
-The agent creates the 6 green-screen images (`neutral` + `mouth-open`, `smile-open`, `blink`, `laugh`, `sparkle`), runs:
-
-```bash
-python3 scripts/build-character.py \
-  --src yukino-art/ \
-  --name Yukino \
-  --voice-id builtin_voice_065 \
-  --preview /tmp/yukino-preview.png
-```
-
-and outputs `assets/characters/yukino/` (~780 KB total, zero video clips, zero app code edits):
-
-![Yukino character pack preview showing neutral, mouth-open, smile-open, proud (blink), laugh, sparkle, and avatar + tray](yukino-example.png)
-
-```text
-assets/characters/yukino/
-├── neutral.webp       # 970×1280 transparent base illustration (green keyed, mint eyes/clip intact)
-├── mouth-open.webp    # auto-cropped lip-sync mouth layer
-├── smile-open.webp    # auto-cropped wide smile mouth layer
-├── proud.webp         # auto-cropped closed-eye blink / <embarrassed> layer
-├── laugh.webp         # auto-cropped [laughing] face layer
-├── sparkle.webp       # auto-cropped <happy>！ star-eyes layer
-├── layers.json        # auto-detected canvas size and pixel boxes for every layer
-├── clips/clips.json   # {} (still-only mode, zero video clips required)
-├── avatar.png         # 176×176 full uncut head + hair for Settings
-├── tray.png           # 20×20 head-and-face-only menu bar icon
-├── tray@2x.png        # 40×40 Retina head-and-face-only menu bar icon
-└── character.json     # display name, default voice ID (builtin_voice_065), default persona
-```
-
-Restart the app (`npm start`), open **Settings → Character**, and select **Yukino**.
+1. **Export the flat `#00FF00` green-screen reference still**:
+   ```bash
+   python3 scripts/build-clips.py --character yukino --export-still /tmp/yukino-still.png
+   ```
+2. **Recommended video models & settings** (any **First + Last Frame** model such as **Seedance, Kling, Hailuo/MiniMax, Wan, Veo, or Runway**):
+   - **First Frame AND Last Frame:** upload the exact same `still.png` for both so every clip begins and ends cleanly in the resting pose.
+   - **Aspect ratio & duration:** `3:4` portrait, `4–5 seconds`, audio off.
+   - **Quality rules:** flat `#00FF00` green with no shadows or gradients, locked static camera, hands and elbows stay inside the frame, keep her mouth gently closed and never cover her face, keep lighting and palette consistent.
+3. **Shared video prompt prefix**:
+   ```text
+   Flat solid chroma-key bright green (#00FF00) background with no shadows,
+   gradients, or lighting falloff. Locked static camera with no zoom, pan, or tilt.
+   Keep the exact same character design, proportions, hair, outfit, and lighting
+   from the reference frame. Keep elbows tucked close so hands and fingers stay
+   inside the frame. Keep her mouth gently closed and never cover her face.
+   ```
+4. **Starter gesture prompts** (save as `<gesture>.mp4`):
+   - **`hello.mp4`**: `Raise one hand beside her shoulder and wave warmly with an open palm while keeping the other arm relaxed at her side, then return cleanly to the resting pose.`
+   - **`nod.mp4`**: `Keep both arms relaxed at her sides. Lean slightly forward and give two gentle friendly nods, then return to the resting pose.`
+   - **`point.mp4`**: `Lift one hand beside her cheek with the index finger pointing upward while keeping the other arm relaxed down, then lower the hand back to rest.`
+   - **`cheer.mp4`**: `Raise one hand in front of her chest into a small energetic fist pump with a cheerful nod while the other arm stays down, then return to rest.`
+   - **`bye.mp4`**: `Raise one hand beside her face and wave goodbye happily with a slight head tilt while the other arm stays down, then lower the hand back to rest.`
+5. **Process into your character pack**:
+   ```bash
+   pip install opencv-python-headless pillow numpy   # plus ffmpeg with libvpx-vp9
+   python3 scripts/build-clips.py --character yukino --clips-dir path/to/clips/
+   ```
+   Check that `lost == 0` in the printed report and visually inspect several decoded frames before shipping. See [`assets/characters/lumi/clips/`](../assets/characters/lumi/clips/) for a complete 11-clip reference pack.
