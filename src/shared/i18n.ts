@@ -70,8 +70,6 @@ const en = {
   'saved.missing': 'Saved. Still needed: {items}',
   'saved.ready': 'Saved. Lumi is connected with the new settings.',
   'saved.failed': 'Saved, but Lumi couldn’t start: the error is in her speech bubble.',
-  'provider.ollama': 'Ollama (on this computer)',
-  'provider.custom': 'Other OpenAI-compatible API',
 
   // menu bar menu
   'tray.hide': 'Hide Lumi',
@@ -151,8 +149,6 @@ export const STRINGS: Record<'en' | 'ja', Record<keyof typeof en, string>> = {
     'saved.missing': '保存しました。まだ必要なもの：{items}',
     'saved.ready': '保存しました。Lumi は新しい設定でつながっています。',
     'saved.failed': '保存しましたが、Lumi を起動できませんでした。エラーは吹き出しに出ています。',
-    'provider.ollama': 'Ollama（このパソコンで動かす）',
-    'provider.custom': 'その他の OpenAI 互換 API',
 
     'tray.hide': 'Lumi を隠す',
     'tray.show': 'Lumi を表示',

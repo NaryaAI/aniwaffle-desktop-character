@@ -33,12 +33,8 @@ export const LLM_PROVIDERS: Record<string, LlmProvider> = {
   openai: { name: 'OpenAI', model: 'gpt-4.1-mini' },
   anthropic: { name: 'Anthropic', model: 'claude-haiku-5-5' },
   gemini: { name: 'Google Gemini', model: 'gemini-3.5-flash', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai/' },
-  xai: { name: 'xAI', model: 'grok-4.3', baseURL: 'https://api.x.ai/v1' },
-  openrouter: { name: 'OpenRouter', model: '', baseURL: 'https://openrouter.ai/api/v1', ownUrl: true },
+  xai: { name: 'xAI', model: 'grok-4.20-0309-non-reasoning', baseURL: 'https://api.x.ai/v1' },
   groq: { name: 'Groq', model: 'openai/gpt-oss-120b', baseURL: 'https://api.groq.com/openai/v1' },
-  deepseek: { name: 'DeepSeek', model: 'deepseek-chat', baseURL: 'https://api.deepseek.com/v1' },
-  ollama: { name: 'Ollama (on this computer)', model: '', baseURL: 'http://127.0.0.1:11434/v1', noKey: true, ownUrl: true },
-  custom: { name: 'Other OpenAI-compatible API', model: '', baseURL: '', ownUrl: true },
 }
 
 export const ASR_PROVIDERS: Record<string, { name: string; model: string }> = {
@@ -98,7 +94,7 @@ export const ACTING_RULES = [
 ].join('\n')
 
 function makeLLM({ provider, apiKey, model, baseURL }: AgentConfig['llm']) {
-  const preset = LLM_PROVIDERS[provider] ?? LLM_PROVIDERS.custom
+  const preset = LLM_PROVIDERS[provider] ?? { name: provider, model: '', baseURL: '', ownUrl: true }
   model ||= preset.model
   if (provider === 'anthropic') return new anthropic.LLM({ apiKey, model })
   // Only providers marked ownUrl take an address from settings; the others' keys go to their own servers only.

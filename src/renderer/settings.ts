@@ -20,6 +20,7 @@ if (![...select('aw-base').options].some((o) => o.value === s.aniwaffle.baseUrl)
 select('aw-base').value = s.aniwaffle.baseUrl
 select('aw-model').value = s.aniwaffle.model
 select('llm-provider').value = s.llm.provider
+if (select('llm-provider').selectedIndex < 0) select('llm-provider').value = Object.keys(s.llmProviders)[0]
 input('llm-model').value = s.llm.model
 input('llm-base').value = s.llm.baseURL
 select('asr-provider').value = s.asr.provider

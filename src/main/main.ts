@@ -44,6 +44,7 @@ function loadSettings() {
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
     stored.aniwaffle = { ...DEFAULTS.aniwaffle, ...saved.aniwaffle }
     stored.llm = { ...DEFAULTS.llm, ...saved.llm }
+    if (!(stored.llm.provider in LLM_PROVIDERS)) stored.llm = { ...DEFAULTS.llm }
     stored.asr = { ...DEFAULTS.asr, ...saved.asr }
     stored.persona = saved.persona || ''
     stored.apiKeys = saved.apiKeys ?? {} // `keys` was the keychain-encrypted form: those are asked for again
