@@ -1,61 +1,59 @@
-# Make It Your Own Character
+# Customize Your Desktop Character
 
 Every character in Aniwaffle Desktop Character is a self-contained folder under `assets/characters/<id>/`. Drop a new folder in, restart the app, and it appears automatically in **Settings → Character** with no code changes required.
 
 Compare the two built-in examples in this repo:
-- **`assets/characters/yukino/`**: minimal still-only pack (base pose + 5 expression layers, ~780 KB, zero video clips). Start here!
+- **`assets/characters/yukino/`**: minimal still-only pack (base pose + 5 expression layers, ~780 KB, zero video clips).
 - **`assets/characters/lumi/`**: full showcase pack (base pose + 7 expression layers + 11 transparent motion clips).
 
 ---
 
-## Real Walkthrough: How Built-in `yukino` Was Built
+## 1. Configure Voice, Models (TTS & LLM), and Persona
 
-Here is the exact build that produced [`assets/characters/yukino/`](../assets/characters/yukino/) from a single character design sheet:
+You can change **Character**, **Aniwaffle voice**, **Aniwaffle TTS model**, **LLM service/model**, **Speech recognition**, and **Persona** directly in the app's **Settings** window at any time.
 
-![Yukino character pack preview showing neutral, mouth-open, smile-open, proud (blink), laugh, sparkle, and avatar + tray](yukino-example.png)
+If you want your coding agent to update defaults directly in the repository:
 
-### 1. Input folder (`yukino-art/`, 6 images on flat `#00FF00` green)
-- `neutral.png`: 3:4 front-facing standing pose with relaxed closed smile
-- `mouth-open.jpg`: same frame, mouth slightly open for half-volume lip-sync
-- `smile-open.jpg`: same frame, happy open-mouth smile for full-volume lip-sync
-- `blink.jpg`: same frame, both eyes gently closed (maps to `proud.webp` for blinking and `<embarrassed>`)
-- `laugh.jpg`: same frame, eyes squeezed shut happily with soft blush (for `[laughing]`)
-- `sparkle.jpg`: same frame, glowing star eyes with soft blush (for `<happy>` lines ending in `！`)
-
-### 2. Exact command
-```bash
-python3 scripts/build-character.py \
-  --src yukino-art/ \
-  --name Yukino \
-  --voice-id builtin_voice_065 \
-  --persona "You are Yukino, a sweet, dreamy, and gentle desktop companion.
-You speak softly with a warm, slightly playful tone and love cheering the user on.
-Whatever language the user speaks, reply in casual spoken Japanese, short (1 to 3 sentences)." \
-  --preview /tmp/yukino-preview.png
-```
-
-### 3. Exact output (`assets/characters/yukino/`, ~780 KB total)
 ```text
-assets/characters/yukino/
-├── neutral.webp       # 970×1280 transparent base illustration (green keyed, mint eyes/clip intact)
-├── mouth-open.webp    # auto-cropped lip-sync mouth layer
-├── smile-open.webp    # auto-cropped wide smile mouth layer
-├── proud.webp         # auto-cropped closed-eye blink / <embarrassed> layer
-├── laugh.webp         # auto-cropped [laughing] face layer
-├── sparkle.webp       # auto-cropped <happy>！ star-eyes layer
-├── layers.json        # auto-detected canvas size and pixel boxes for every layer
-├── clips/clips.json   # {} (still-only mode, zero video clips required)
-├── avatar.png         # 176×176 full uncut head + hair for Settings
-├── tray.png           # 20×20 head-and-face-only menu bar icon
-├── tray@2x.png        # 40×40 Retina head-and-face-only menu bar icon
-└── character.json     # display name, default Aniwaffle voice ID (builtin_voice_065), default persona
+Clone https://github.com/NaryaAI/aniwaffle-desktop-character and read AGENTS.md.
+
+Update the app defaults for me:
+- Aniwaffle voice ID: [paste voice ID from Studio Voices]
+- Aniwaffle TTS model: [Waffle Mono Flash 0.1 Preview / Waffle Mono 0.1 Preview / Waffle Stereo 0.1 Preview]
+- LLM provider & model: [e.g. OpenAI gpt-4.1-mini / Anthropic claude-haiku-5-5 / Google Gemini gemini-3.5-flash / xAI / Groq]
+- Persona & speaking language: [e.g. calm study buddy, replies in short English or Japanese]
+
+Apply these defaults in character.json and src/main/main.ts as documented in AGENTS.md, run npm test, and launch the app.
 ```
 
-Restart the app (`npm start`), open **Settings → Character**, and select **Yukino**. Her avatar, menu bar icon, default persona, and default voice update automatically with zero app code edits.
+### Reference map
+
+| Setting | Where to edit | Values / Notes |
+| --- | --- | --- |
+| Character name, default voice & default persona | `assets/characters/<id>/character.json` | `name`, `defaultVoiceId` (copy any voice ID from Aniwaffle Studio Voices or `GET /v1/voices`, e.g. `builtin_voice_065` for Yukino), `defaultPersona` (personality + speaking language, e.g. Japanese, English, or Chinese) |
+| Default Aniwaffle TTS model | `DEFAULTS.aniwaffle.model` in `src/main/main.ts` | `waffle:0.1-flash-preview` (Mono Flash, fastest), `waffle:0.1-preview` (Mono), or `waffle:0.1-stereo-preview` (Stereo spatial audio, automatically enables `<left:near>` / `<right:near>` / `<center>` position tags) |
+| Default Aniwaffle server | `DEFAULTS.aniwaffle.baseUrl` in `src/main/main.ts` | `https://aniwaffle.com` or `https://jp.aniwaffle.com` |
+| Default LLM provider & model | `DEFAULTS.llm` in `src/main/main.ts` (`LLM_PROVIDERS` in `src/main/agent.ts`) | `openai` (`gpt-4.1-mini`), `anthropic` (`claude-haiku-5-5`), `gemini` (`gemini-3.5-flash`), `xai` (`grok-4.20-0309-non-reasoning`), `groq` (`openai/gpt-oss-120b`), or set `DEFAULTS.llm.model` to another model ID from that provider |
+| Default speech recognition | `DEFAULTS.asr` in `src/main/main.ts` | `soniox`, `openai`, `groq`, or `none` (typing only) |
+
+Note: If you already saved settings once in the app, your local `settings.json` takes precedence over code defaults until you update it in Settings (or reset the Persona field).
 
 ---
 
-## Option A: Start with 1 image (30 seconds)
+## 2. Bring Your Own Character
+
+### Prompt for your coding agent (still artwork)
+
+```text
+Clone https://github.com/NaryaAI/aniwaffle-desktop-character and read AGENTS.md and docs/CUSTOM_CHARACTER.md.
+
+Add my character to the app using the image I attached (or at [image path]).
+Name: [Character Name]
+
+Follow AGENTS.md to build her character pack under assets/characters/ with scripts/build-character.py (generate or give me the prompts for the 5 aligned expressions: mouth-open, smile-open, blink, laugh, sparkle), inspect the preview sheet for clean edges and alignment, run npm test, and launch the app so I can pick her in Settings.
+```
+
+### Option A: Start with 1 image (30 seconds)
 
 If you already have a single front-facing character illustration (transparent PNG, or on a plain solid/green background), you can bring her onto your desktop immediately:
 
@@ -69,13 +67,9 @@ python3 scripts/build-character.py \
 
 `build-character.py` automatically removes solid `#00FF00` green-screen or flat outer backgrounds, frames onto `970×1280`, and writes `assets/characters/miko/` ready for Settings. She will immediately breathe, speak with Aniwaffle TTS, and react with hops, leans, and scale cues.
 
----
-
-## Option B: Add aligned expressions (lip-sync, blinking & emotion tags)
+### Option B: Add aligned expressions (lip-sync, blinking & emotion tags)
 
 Place `neutral` plus any subset of expression images in one folder and re-run `scripts/build-character.py`.
-
-### Recommended starter set (6 images, same setup as Yukino)
 
 | File (`.png`/`.jpg`/`.webp`) | What changes | Triggered by |
 | --- | --- | --- |
@@ -88,9 +82,9 @@ Place `neutral` plus any subset of expression images in one folder and re-run `s
 
 Optional extras if you want them: `surprised` (wide surprised eyes for `<surprised>`) and `startled` (comic-shock blank white eyes for `[gasping]` / `<surprised><shouting>`). Any omitted layer is safely skipped.
 
-### Prompting tips: turning a character sheet into `neutral`
+#### Turning a character sheet into `neutral`
 
-If you only have a multi-view character sheet or reference drawing, generate a clean `neutral` base pose first (3:4 portrait, e.g. Nano Banana / GPT Image / Flux Kontext):
+If you start from a multi-view character sheet or reference drawing, generate a clean `neutral` base pose first (3:4 portrait, e.g. Nano Banana / GPT Image / Flux Kontext):
 
 ```text
 Front-facing thigh-up standing anime portrait of the exact character from the
@@ -101,7 +95,7 @@ Clean crisp anime cel-shaded lineart. Placed on a completely flat solid chroma-k
 bright green (#00FF00) background with zero gradients, shadows, or text.
 ```
 
-### Prompting tips: generating pixel-locked expressions from `neutral`
+#### Generating pixel-locked expressions from `neutral`
 
 Pass **`neutral`** as the image reference into your image editor (keep aspect ratio identical to `neutral`) and use this locked prefix:
 
@@ -124,25 +118,7 @@ Append one target per output image:
 
 ---
 
-## Configure Voice, Models (TTS & LLM), and Persona
-
-You can change **Character**, **Aniwaffle voice**, **Aniwaffle TTS model**, **LLM service/model**, **Speech recognition**, and **Persona** directly in the app's **Settings** window at any time.
-
-If you want your coding agent to bake defaults directly into the repo or your character pack:
-
-| Setting | Where to edit | Values / Notes |
-| --- | --- | --- |
-| Character name, default voice & default persona | `assets/characters/<id>/character.json` | `name`, `defaultVoiceId` (copy any voice ID from Aniwaffle Studio Voices or `GET /v1/voices`, e.g. `builtin_voice_065` for Yukino), `defaultPersona` (personality + speaking language, e.g. Japanese, English, or Chinese) |
-| Default Aniwaffle TTS model | `DEFAULTS.aniwaffle.model` in `src/main/main.ts` | `waffle:0.1-flash-preview` (Mono Flash, fastest), `waffle:0.1-preview` (Mono), or `waffle:0.1-stereo-preview` (Stereo spatial audio, automatically enables `<left:near>` / `<right:near>` / `<center>` position tags) |
-| Default Aniwaffle server | `DEFAULTS.aniwaffle.baseUrl` in `src/main/main.ts` | `https://aniwaffle.com` or `https://jp.aniwaffle.com` |
-| Default LLM provider & model | `DEFAULTS.llm` in `src/main/main.ts` (`LLM_PROVIDERS` in `src/main/agent.ts`) | `openai` (`gpt-4.1-mini`), `anthropic` (`claude-haiku-5-5`), `gemini` (`gemini-3.5-flash`), `xai` (`grok-4.20-0309-non-reasoning`), `groq` (`openai/gpt-oss-120b`), or set `DEFAULTS.llm.model` to another model ID from that provider |
-| Default speech recognition | `DEFAULTS.asr` in `src/main/main.ts` | `soniox`, `openai`, `groq`, or `none` (typing only) |
-
-Note: If you already saved settings once in the app, your local `settings.json` takes precedence over code defaults until you update it in Settings (or reset the Persona field).
-
----
-
-## Option C: Add motion gesture clips (optional)
+## 3. Add Motion Gesture Clips (Optional)
 
 If you want your character to wave, nod, point, or cheer while talking (like Lumi), you can generate short green-screen gesture videos and process them into transparent VP9 `.webm` clips.
 
@@ -200,22 +176,46 @@ python3 scripts/build-clips.py \
 
 ---
 
-## Hand it to your coding agent
+## 4. Real Example: Yukino (Input → Expected Output)
 
-Clone this repo and paste this into your coding agent (along with your character image):
+Here is what happens end to end when you hand your coding agent a single character reference sheet using the prompt in Section 2. The result is committed in [`assets/characters/yukino/`](../assets/characters/yukino/).
+
+### Input (What you give the agent)
+
+One character design sheet attached with the character prompt (`Name: Yukino`):
+
+<img src="yukino-input.jpg" width="520" alt="Yukino original character design sheet given to the coding agent as input">
+
+### Expected output (What the agent builds)
+
+The agent creates the 6 green-screen images (`neutral` + `mouth-open`, `smile-open`, `blink`, `laugh`, `sparkle`), runs:
+
+```bash
+python3 scripts/build-character.py \
+  --src yukino-art/ \
+  --name Yukino \
+  --voice-id builtin_voice_065 \
+  --preview /tmp/yukino-preview.png
+```
+
+and outputs `assets/characters/yukino/` (~780 KB total, zero video clips, zero app code edits):
+
+![Yukino character pack preview showing neutral, mouth-open, smile-open, proud (blink), laugh, sparkle, and avatar + tray](yukino-example.png)
 
 ```text
-Clone https://github.com/NaryaAI/aniwaffle-desktop-character and read AGENTS.md and docs/CUSTOM_CHARACTER.md.
-
-Add my character to the app using the image I attached (or at [image path]) and configure her defaults:
-- Name: [Character Name]
-- Personality & speaking language: [e.g. warm, cheerful, speaks casual Japanese / English]
-- Aniwaffle voice ID (optional): [paste voice ID from Studio Voices, or keep default]
-- TTS & LLM models (optional): [e.g. Waffle Stereo 0.1 Preview + OpenAI gpt-4.1-mini / Anthropic / Gemini]
-
-Follow AGENTS.md (using assets/characters/yukino/ as the reference pack) to:
-1. Build her character pack under assets/characters/ with scripts/build-character.py (generate or give me the prompts for the 5 aligned expressions: mouth-open, smile-open, blink, laugh, sparkle).
-2. Configure her default voice, persona, and any requested TTS/LLM model defaults.
-3. Inspect the generated preview sheet for clean cutout edges, aligned overlays, and an uncut head avatar/tray icon.
-4. Run npm test and launch the app so I can select her in Settings.
+assets/characters/yukino/
+├── neutral.webp       # 970×1280 transparent base illustration (green keyed, mint eyes/clip intact)
+├── mouth-open.webp    # auto-cropped lip-sync mouth layer
+├── smile-open.webp    # auto-cropped wide smile mouth layer
+├── proud.webp         # auto-cropped closed-eye blink / <embarrassed> layer
+├── laugh.webp         # auto-cropped [laughing] face layer
+├── sparkle.webp       # auto-cropped <happy>！ star-eyes layer
+├── layers.json        # auto-detected canvas size and pixel boxes for every layer
+├── clips/clips.json   # {} (still-only mode, zero video clips required)
+├── avatar.png         # 176×176 full uncut head + hair for Settings
+├── tray.png           # 20×20 head-and-face-only menu bar icon
+├── tray@2x.png        # 40×40 Retina head-and-face-only menu bar icon
+└── character.json     # display name, default voice ID (builtin_voice_065), default persona
 ```
+
+Restart the app (`npm start`), open **Settings → Character**, and select **Yukino**.
