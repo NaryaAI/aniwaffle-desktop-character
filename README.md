@@ -40,27 +40,54 @@ The Settings UI supports **EN | 日本語** (top-right toggle) and defaults to y
 - **Live call:** click the phone button for hands-free voice chat. Talk anytime; speaking while she talks naturally interrupts her.
 - **Tray / menu bar:** Hide or Show the character, open Settings, or Quit. On macOS, the app hides its Dock icon while Settings is closed so the character can stay above full-screen windows; opening the app again from Finder or Spotlight brings her back and opens Settings.
 
-## Add your own character
+## Bring your own character
 
-You can drop any character illustration into this app, starting from **a single image** (for breathing, talking, and body reactions immediately) or a small folder of **aligned expression images** (for lip-sync, blinking, laughing, and sparkle eyes), with optional green-screen gesture videos.
+Follow these 3 steps in the same coding-agent session (Claude Code, Codex, Cursor, etc.): set up the voice, model, and personality first, drop in your own character image next, and optionally add animated hand gestures.
 
 Every character pack lives in its own folder under `assets/characters/<id>/` and is **auto-discovered in Settings → Character** with zero code edits.
 
-```bash
-# Start from a single standing image (transparent PNG or solid/green background):
-python3 scripts/build-character.py --src path/to/character.png --name "Miko" --preview /tmp/preview.png
+### 1. Set up the app and customize voice, model & personality
 
-# Or from a folder containing neutral + expression edits (mouth-open, smile-open, blink, laugh, sparkle):
-python3 scripts/build-character.py --src path/to/miko-art/ --name "Miko" --preview /tmp/preview.png
-```
+Paste into your coding agent:
 
-Then restart the app (`npm start`) and select your character in **Settings → Character**.
+> Clone https://github.com/NaryaAI/aniwaffle-desktop-character and read AGENTS.md.
+>
+> Help me get it running locally and customize it for me:
+> - Personality & language: [e.g. a warm study buddy who speaks casual English or Japanese]
+> - Voice: [help me pick an Aniwaffle voice, or switch to Stereo for spatial whispers]
+> - AI model: [e.g. OpenAI, Anthropic, or Gemini]
+>
+> Launch the app once it's ready so I can start chatting.
 
-Built-in example (`assets/characters/yukino/`, generated from 6 images with zero video clips):
+### 2. Add your own character from one image
 
-<img src="docs/yukino-example.png" width="760" alt="Yukino character pack preview showing neutral, mouth-open, smile-open, proud (blink), laugh, sparkle, and avatar + tray">
+Continue in the same chat and attach one standing picture of your character:
 
-- Real Yukino walkthrough, artwork/video prompts, and voice/model/persona configuration: [`docs/CUSTOM_CHARACTER.md`](docs/CUSTOM_CHARACTER.md)
+> Now help me add my own character using the image I attached. Her name is [Name].
+>
+> Create her matching expressions (talking, blinking, laughing, excited), add her to the app so she shows up in Settings, check that the cutout and alignment look clean, and launch the app for me to try.
+
+**Example: Yukino (1 standing image → expressions)** ([view Yukino files](assets/characters/yukino/)):
+
+| Input | Output (sample expressions) |
+| :---: | :---: |
+| <img src="docs/yukino-single-input.jpg" height="250" alt="Single standing illustration of Yukino attached in chat"><br><sub>One standing picture of Yukino attached in the chat.</sub> | <img src="docs/yukino-output-2up.png" height="250" alt="Yukino transparent talking smile and excited starry-eye expressions"><br><sub>Background removed with matching expressions (talking, blinking, laughing, starry eyes), plus avatar and tray icon ready in Settings.</sub> |
+
+### 3. Add waving & nodding motion clips (optional)
+
+Skip this if still expressions are enough (like Yukino). To add animated hand gestures too, continue in the same chat:
+
+> Now help me add some animated gestures (like waving hello and nodding) for [Name].
+>
+> First export a green-screen reference image of her and give me the prompts to generate short waving and nodding clips in a video generator. Once I send you the generated videos, remove the green screen, hook them up with her lip-sync and expressions, and launch the app.
+
+**Example: Yukino greeting wave** ([see full 11-clip character: Lumi](assets/characters/lumi/clips/)):
+
+| 1. Green-screen still | 2. Generated video | 3. Final desktop result |
+| :---: | :---: | :---: |
+| <img src="docs/yukino-clip-still.jpg" height="250" alt="Yukino green-screen reference still exported for video generation"><br><sub>Reference still exported from Yukino's standing image, ready for a video generator.</sub> | <img src="docs/yukino-clip-green.gif" height="250" alt="Short waving video of Yukino on a green screen generated from the reference still"><br><sub>Short waving clip generated using the still as both first and last frame.</sub> | <img src="docs/yukino-clip-result.gif" height="250" alt="Looping preview of Yukino waving on a transparent background with live lip-sync"><br><sub>Background removed, waving smoothly on desktop while live lip-sync follows her face.</sub> |
+
+- Full custom character guide, image/video prompt templates, and CLI commands: [`docs/CUSTOM_CHARACTER.md`](docs/CUSTOM_CHARACTER.md)
 - Step-by-step playbook for coding agents: [`AGENTS.md`](AGENTS.md)
 
 ## How it works

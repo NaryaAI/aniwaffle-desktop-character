@@ -10,20 +10,18 @@ Follow these 3 steps in one continuous coding-agent session to customize everyth
 
 ---
 
-## Step 1: Set up the repo and customize voice, model & personality
+## Step 1: Set up the app and customize voice, model & personality
 
-Start by cloning the repo and tuning everything outside the artwork (Aniwaffle voice, Mono or Stereo TTS, LLM, speaking language, and personality):
+Start by setting up the app locally and picking your Aniwaffle voice, Mono or Stereo audio, AI model, speaking language, and personality:
 
-```text
-Clone https://github.com/NaryaAI/aniwaffle-desktop-character and read AGENTS.md.
-
-Help me set it up locally and customize the voice, model, and personality:
-- Personality & speaking language: [e.g. warm study buddy who speaks casual English or Japanese]
-- Voice & TTS model: [help me pick an Aniwaffle voice, or switch to Stereo for spatial whispers]
-- LLM: [e.g. OpenAI / Anthropic / Gemini]
-
-Run the tests and launch the app so I can chat right away.
-```
+> Clone https://github.com/NaryaAI/aniwaffle-desktop-character and read AGENTS.md.
+>
+> Help me get it running locally and customize it for me:
+> - Personality & language: [e.g. a warm study buddy who speaks casual English or Japanese]
+> - Voice: [help me pick an Aniwaffle voice, or switch to Stereo for spatial whispers]
+> - AI model: [e.g. OpenAI, Anthropic, or Gemini]
+>
+> Launch the app once it's ready so I can start chatting.
 
 You can also change all of these live in the app's **Settings** window anytime. If you want defaults baked into the repo, here is where each setting lives:
 
@@ -39,22 +37,17 @@ You can also change all of these live in the app's **Settings** window anytime. 
 
 ## Step 2: Add your own character from one image
 
-Continue in the same coding-agent session and attach one standing character illustration:
+Continue in the same chat and attach one standing picture. Your agent creates matching expressions, removes the background, and adds her to Settings:
 
-```text
-Now let's add my own character using the image I attached. Her name is [Name].
+> Now help me add my own character using the image I attached. Her name is [Name].
+>
+> Create her matching expressions (talking, blinking, laughing, excited), add her to the app so she shows up in Settings, check that the cutout and alignment look clean, and launch the app for me to try.
 
-Follow AGENTS.md and docs/CUSTOM_CHARACTER.md to generate the matching expression layers (lip-sync, blink, laugh, sparkle), build her character pack with scripts/build-character.py, verify the cutout and alignment, and launch the app so I can select her in Settings.
-```
+### Example: Yukino (1 standing image → expressions)
 
-### Real example: Yukino (Input → Output)
-
-**Input:** 1 standing illustration of Yukino attached with her name.
-**Output:** `assets/characters/yukino/` (~780 KB, 0 video clips): transparent `neutral.webp`, 5 auto-aligned expression layers (`mouth-open`, `smile-open`, `proud`, `laugh`, `sparkle`), `layers.json`, `character.json`, full-head `avatar.png`, and head-only `tray.png`/`tray@2x.png`.
-
-| Input (1 standing image) | Output (sample transparent layers) |
+| Input | Output (sample expressions) |
 | :---: | :---: |
-| <img src="yukino-single-input.jpg" height="260" alt="Single standing illustration of Yukino"> | <img src="yukino-output-2up.png" height="260" alt="Yukino transparent smile-open lip-sync layer and sparkle happy expression layer"> |
+| <img src="yukino-single-input.jpg" height="260" alt="Single standing illustration of Yukino attached in chat"><br><sub>One standing picture of Yukino attached in the chat.</sub> | <img src="yukino-output-2up.png" height="260" alt="Yukino transparent talking smile and excited starry-eye expressions"><br><sub>Background removed with matching expressions (talking, blinking, laughing, starry eyes), plus avatar and tray icon ready in Settings.</sub> |
 
 ### Fast 1-image command vs. full 6-image expression pack
 
@@ -113,22 +106,17 @@ Append one target per output image:
 
 ## Step 3: Add waving & nodding motion clips (optional)
 
-Skip this if still layers are enough (like built-in `yukino`). To add animated hand gestures, continue in the same session:
+Skip this if still expressions are enough (like built-in `yukino`). To add animated hand gestures too, continue in the same chat:
 
-```text
-Now help me add optional motion clips (hello, nod, cheer, bye) for [Name].
+> Now help me add some animated gestures (like waving hello and nodding) for [Name].
+>
+> First export a green-screen reference image of her and give me the prompts to generate short waving and nodding clips in a video generator. Once I send you the generated videos, remove the green screen, hook them up with her lip-sync and expressions, and launch the app.
 
-Follow docs/CUSTOM_CHARACTER.md:
-1. Export a flat #00FF00 green-screen reference still from her neutral pose using scripts/build-clips.py --export-still.
-2. Walk me through generating the clips in a First+Last-Frame video model (Seedance, Kling, Hailuo/MiniMax, Wan, Veo, or Runway) with the prompts and rules (same still for First and Last Frame, 3:4 portrait, 4-5s, audio off, flat #00FF00 green, locked camera, hands inside frame, mouth closed and face unobstructed).
-3. Once I save the videos in [path/to/videos/], run scripts/build-clips.py, verify lost == 0 and clean closed-mouth frames, run npm test, and launch the app.
-```
+### Example: Yukino greeting wave
 
-### Real example: Yukino greeting wave (Input → Output → Final effect)
-
-| 1. Input (`--export-still` + prompt) | 2. Output (`scripts/build-clips.py`) | 3. Final effect (wave + live lip-sync) |
-| :---: | :--- | :---: |
-| <img src="yukino-clip-still.jpg" height="250" alt="Yukino flat green-screen reference still"> | `assets/characters/yukino/clips/`<br>• `hello.webm` (672 KB, VP9 + alpha)<br>• `clips.json` (120 frames, `lost: 0`)<br><br>Green screen keyed, closed mouth cleaned per frame, and face transform tracked for live mouth overlays. | <img src="yukino-clip-result.gif" height="250" alt="Yukino waving on a transparent background with live lip-sync"> |
+| 1. Green-screen still | 2. Generated video | 3. Final desktop result |
+| :---: | :---: | :---: |
+| <img src="yukino-clip-still.jpg" height="250" alt="Yukino green-screen reference still exported for video generation"><br><sub>Reference still exported from Yukino's standing image, ready for a video generator.</sub> | <img src="yukino-clip-green.gif" height="250" alt="Short waving video of Yukino on a green screen generated from the reference still"><br><sub>Short waving clip generated using the still as both first and last frame.</sub> | <img src="yukino-clip-result.gif" height="250" alt="Looping preview of Yukino waving on a transparent background with live lip-sync"><br><sub>Background removed, waving smoothly on desktop while live lip-sync follows her face.</sub> |
 
 ### Exact commands & video rules
 
