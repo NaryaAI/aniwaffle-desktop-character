@@ -7,25 +7,39 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-// Publishes a tagged macOS build to the public update feed (gs://<bucket>, read by installed apps through
+// Publishes a tagged macOS or Windows build to the public update feed (gs://<bucket>, read by installed apps through
 // https://storage.googleapis.com/<bucket>, see build.publish in package.json).
 // Parse the same feed/version formats as the installed update consumer: its own js-yaml and semver.
 const updaterRequire = createRequire(createRequire(import.meta.url).resolve("electron-updater"));
 const { load } = updaterRequire("js-yaml");
 const semver = updaterRequire("semver");
 
-const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
-const MANIFEST_CACHE = "no-cache, max-age=0";
+const IMMUTABLE_CACHE = "public,max-age=31536000,immutable";
+const MANIFEST_CACHE = "no-cache,max-age=0";
 const MAX_POINTER_ATTEMPTS = 4;
-const MANIFEST = "latest-mac.yml";
+const SUPPORTED_MANIFESTS = ["latest-mac.yml", "latest.yml"] as const;
+type FeedManifest = (typeof SUPPORTED_MANIFESTS)[number];
 
-/** latest-mac.yml, as electron-builder writes it (parseManifest checks it). */
+/** latest-mac.yml / latest.yml, as electron-builder writes it (parseManifest checks it). */
 interface Manifest { version: string; path: string; sha512: string; files: { url: string; sha512: string; size: number }[] }
 /** A bucket object's `gcloud storage objects describe`. */
 interface ObjectInfo { generation: string | number }
 
+function quoteCmdArg(arg: string): string {
+  if (!/[\s"&|<>^()%!]/.test(arg)) return arg;
+  return `"${arg.replace(/"/g, '""')}"`;
+}
+
+function gcloudCommand(args: string[]): { command: string; args: string[]; shell: boolean } {
+  if (process.platform === "win32") {
+    return { command: "gcloud.cmd", args: args.map(quoteCmdArg), shell: true };
+  }
+  return { command: "gcloud", args, shell: false };
+}
+
 export function gcloud(args: string[]): string {
-  const result = spawnSync("gcloud", args, { encoding: "utf8", maxBuffer: 2 * 1024 * 1024 });
+  const cmd = gcloudCommand(args);
+  const result = spawnSync(cmd.command, cmd.args, { encoding: "utf8", maxBuffer: 2 * 1024 * 1024, shell: cmd.shell });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(result.stderr || `gcloud exited ${result.status}`);
   return result.stdout;
@@ -38,7 +52,8 @@ async function hashStream(stream: AsyncIterable<Buffer>): Promise<string> {
 }
 
 async function remoteHash(url: string): Promise<string> {
-  const child = spawn("gcloud", ["storage", "cat", url], { stdio: ["ignore", "pipe", "pipe"] });
+  const cmd = gcloudCommand(["storage", "cat", url]);
+  const child = spawn(cmd.command, cmd.args, { stdio: ["ignore", "pipe", "pipe"], shell: cmd.shell });
   let diagnostic = "";
   child.stderr.on("data", (chunk) => { diagnostic = `${diagnostic}${chunk}`.slice(-64 * 1024); });
   const finished = new Promise<void>((resolve, reject) => {
@@ -70,9 +85,10 @@ function parseManifest(bytes: Buffer): Manifest {
  * https://docs.cloud.google.com/storage/docs/request-preconditions
  * Every versioned file is uploaded once and never replaced; latest-mac.yml moves only forward, last.
  */
-export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion }: {
+export async function publishUpdateFeed({ releaseDir, bucket, manifestName = "latest-mac.yml", expectedVersion }: {
   releaseDir: string;
   bucket?: string;
+  manifestName?: string;
   expectedVersion?: string;
 }, {
   run = gcloud,
@@ -84,12 +100,16 @@ export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion }:
   log?: (message: string) => void;
 } = {}) {
   if (!/^[a-z0-9][a-z0-9._-]+[a-z0-9]$/.test(bucket || "")) throw new Error("A release bucket is required.");
-  const localManifestPath = resolve(releaseDir, MANIFEST);
+  if (!SUPPORTED_MANIFESTS.includes(manifestName as FeedManifest)) {
+    throw new Error(`Unsupported feed manifest: ${manifestName}`);
+  }
+  const mac = manifestName === "latest-mac.yml";
+  const localManifestPath = resolve(releaseDir, manifestName);
   const localManifestBytes = await readFile(localManifestPath);
   const manifest = parseManifest(localManifestBytes);
   if (manifest.version !== expectedVersion) throw new Error("Feed version does not match the package release version.");
   const escapedVersion = manifest.version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const expectedName = new RegExp(`^aniwaffle-desktop-character-${escapedVersion}-arm64\\.(?:zip|dmg)$`);
+  const expectedName = new RegExp(`^aniwaffle-desktop-character-${escapedVersion}-${mac ? "arm64\\.(?:zip|dmg)" : "x64\\.exe"}$`);
   if (!Array.isArray(manifest.files) || manifest.files.length === 0) throw new Error("The feed contains no installers.");
   const files = new Map();
   for (const file of manifest.files) {
@@ -105,8 +125,11 @@ export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion }:
   if (!files.has(manifest.path) || manifest.sha512 !== files.get(manifest.path)!.sha512) {
     throw new Error("The legacy update path/checksum must match a listed artifact.");
   }
-  if (!["zip", "dmg"].every((extension) => [...files.keys()].some((name) => name.endsWith(`.${extension}`)))) {
+  if (mac && !["zip", "dmg"].every((extension) => [...files.keys()].some((name) => name.endsWith(`.${extension}`)))) {
     throw new Error("The macOS feed must contain its ZIP update and DMG installer.");
+  }
+  if (!mac && ![...files.keys()].some((name) => name.endsWith(".exe"))) {
+    throw new Error("The Windows feed must contain its EXE installer.");
   }
   // Blockmaps belong to the same immutable versioned artifact, even though the
   // update manifest does not carry their checksum.
@@ -151,7 +174,7 @@ export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion }:
     }
   }
 
-  const pointer = `gs://${bucket}/${MANIFEST}`;
+  const pointer = `gs://${bucket}/${manifestName}`;
   for (let attempt = 0; attempt < MAX_POINTER_ATTEMPTS; attempt += 1) {
     const existing = await describe(pointer);
     if (existing !== null) {
@@ -169,14 +192,14 @@ export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion }:
       }
       if (previous.version === manifest.version) {
         if (!previousBytes.equals(localManifestBytes)) throw new Error("Same-version feed differs. Bump the version instead of replacing it.");
-        log(`Identical ${MANIFEST} is already published.`);
+        log(`Identical ${manifestName} is already published.`);
         return { published: false, reason: "identical", version: manifest.version };
       }
     }
     try {
       await run(["storage", "cp", `--if-generation-match=${existing?.generation ?? 0}`,
         `--cache-control=${MANIFEST_CACHE}`, localManifestPath, pointer]);
-      log(`Published ${MANIFEST} for ${manifest.version}.`);
+      log(`Published ${manifestName} for ${manifest.version}.`);
       return { published: true, version: manifest.version };
     } catch (error) {
       if (!preconditionFailed(error)) throw error;
@@ -188,9 +211,13 @@ export async function publishUpdateFeed({ releaseDir, bucket, expectedVersion }:
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { values } = parseArgs({ options: {
-    "release-dir": { type: "string" }, bucket: { type: "string" }, version: { type: "string" },
+    "release-dir": { type: "string" }, bucket: { type: "string" }, manifest: { type: "string" }, version: { type: "string" },
   } });
   if (!values["release-dir"]) throw new Error("--release-dir is required.");
-  await publishUpdateFeed({ releaseDir: values["release-dir"], bucket: values.bucket, expectedVersion: values.version });
-
+  await publishUpdateFeed({
+    releaseDir: values["release-dir"],
+    bucket: values.bucket,
+    manifestName: values.manifest ?? "latest-mac.yml",
+    expectedVersion: values.version,
+  });
 }

@@ -10,10 +10,11 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/renderer/*.html src/renderer/*.css dist/renderer/",
+    "build": "node scripts/build.mjs --clean && tsc -p tsconfig.build.json && node scripts/build.mjs --copy",
     "start": "npm run build && electron .",
-    "test": "tsc -p tsconfig.json && node --test --test-force-exit --test-concurrency=1 test/*.test.ts",
+    "test": "tsc -p tsconfig.json && node --test --test-force-exit --test-concurrency=1 \"test/*.test.ts\"",
     "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "dist:win": "npm run build && electron-builder --win --publish never",
     "postinstall": "patch-package"
   },
   "dependencies": {
@@ -50,7 +51,9 @@
     "asarUnpack": [
       "**/*.node",
       "**/*.dylib",
-      "node_modules/@livekit/av-darwin-arm64/**"
+      "**/*.dll",
+      "node_modules/@livekit/av-darwin-arm64/**",
+      "node_modules/@livekit/av-win32-x64/**"
     ],
     "mac": {
       "category": "public.app-category.entertainment",
@@ -78,6 +81,22 @@
         "NSMicrophoneUsageDescription": "Aniwaffle Desktop Character listens only while you hold to talk or are in a call.",
         "LSUIElement": true
       }
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false
     },
     "dmg": {
       "title": "${productName} ${version}"

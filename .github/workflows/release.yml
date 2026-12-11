@@ -1,14 +1,26 @@
-name: Release macOS app
+name: Release desktop app
 
-# A tag vX.Y.Z equal to the package.json version, on main, builds an arm64 DMG and ZIP, signed and notarized with the
-# repository's Apple secrets, puts the build on the update feed
-# (gs://aniwaffle-desktop-character-releases) that installed copies update from, and publishes the DMG as a GitHub Release.
-# vX.Y.Z-beta.N → GitHub pre-release only; the update feed carries stable versions only.
-# Manual runs build unsigned and publish nothing.
+# A tag vX.Y.Z equal to the package.json version, on main, builds:
+#   - macOS arm64 DMG + ZIP (signed and notarized with Apple secrets), published to latest-mac.yml
+#   - Windows x64 NSIS EXE (signed with Azure Trusted Signing), published to latest.yml
+# Both feeds live in gs://aniwaffle-desktop-character-releases, and the DMG + EXE are published
+# together on the GitHub Release.
+# vX.Y.Z-beta.N → GitHub pre-release only; the update feeds carry stable versions only.
+# Manual workflow_dispatch runs build unsigned test artifacts if signing secrets aren't set yet,
+# and publish nothing.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      platform:
+        description: "Platform(s) to build for a manual test run"
+        type: choice
+        default: all
+        options:
+          - all
+          - windows
+          - macos
 
 permissions:
   contents: write
@@ -21,8 +33,12 @@ concurrency:
 jobs:
   macos:
     name: Package macOS arm64
+    if: github.event_name != 'workflow_dispatch' || inputs.platform != 'windows'
     runs-on: macos-latest
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -114,14 +130,14 @@ jobs:
             xcrun stapler validate "$app"
             spctl --assess --type execute --verbose=4 "$app"
           fi
-          (cd release && shasum -a 256 *.dmg > SHA256SUMS.txt)
+          (cd release && shasum -a 256 *.dmg > SHA256SUMS-macos.txt)
 
       - uses: actions/upload-artifact@v7.0.1
         with:
           name: aniwaffle-desktop-character-macos-arm64-${{ steps.release.outputs.version }}
           path: |
             release/*.dmg
-            release/SHA256SUMS.txt
+            release/SHA256SUMS-macos.txt
           if-no-files-found: error
           retention-days: 14
 
@@ -138,21 +154,248 @@ jobs:
         uses: google-github-actions/setup-gcloud@v3
 
       # Before the GitHub Release, so a re-run after a failure there finds the feed already published (identical).
-      - name: Publish update feed
+      - name: Publish macOS update feed
         if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
-        run: node .github/scripts/publish-update-feed.ts --release-dir release --bucket aniwaffle-desktop-character-releases --version "$RELEASE_VERSION"
+        run: node .github/scripts/publish-update-feed.ts --release-dir release --manifest latest-mac.yml --bucket aniwaffle-desktop-character-releases --version "$RELEASE_VERSION"
+
+  windows:
+    name: Package Windows x64
+    if: github.event_name != 'workflow_dispatch' || inputs.platform != 'macos'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      # Azure Trusted Signing holds the key. electron-builder installs the TrustedSigning PowerShell module
+      # itself and authenticates through Azure's EnvironmentCredential (AZURE_TENANT_ID / CLIENT_ID / CLIENT_SECRET).
+      - name: Check tag and Windows signing credentials
+        id: release
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          case "$version" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+
+          if [ "$REF_TYPE" = tag ]; then
+            if [ "$REF_NAME" != "v$version" ]; then
+              echo "Tag $REF_NAME does not match package.json version $version."
+              exit 1
+            fi
+            git fetch --no-tags origin main
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "Tag $REF_NAME is not on main. Releases are made from main only."
+              exit 1
+            fi
+          fi
+
+          missing_secrets=()
+          [ -n "$AZURE_TENANT_ID" ] || missing_secrets+=(AZURE_TENANT_ID)
+          [ -n "$AZURE_CLIENT_ID" ] || missing_secrets+=(AZURE_CLIENT_ID)
+          [ -n "$AZURE_CLIENT_SECRET" ] || missing_secrets+=(AZURE_CLIENT_SECRET)
+
+          missing_vars=()
+          [ -n "$AZURE_SIGNING_ENDPOINT" ] || missing_vars+=(AZURE_SIGNING_ENDPOINT)
+          [ -n "$AZURE_SIGNING_ACCOUNT" ] || missing_vars+=(AZURE_SIGNING_ACCOUNT)
+          [ -n "$AZURE_SIGNING_PROFILE" ] || missing_vars+=(AZURE_SIGNING_PROFILE)
+
+          if [ "${#missing_secrets[@]}" -eq 0 ] && [ "${#missing_vars[@]}" -eq 0 ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "$REF_TYPE" = tag ]; then
+            # electron-updater verifies the publisher of every installer it downloads, so a release
+            # that starts unsigned cannot hand its users a signed update afterwards.
+            echo "A tagged release must be signed."
+            printf 'Missing: %s\n' "${missing_secrets[@]}" "${missing_vars[@]}"
+            exit 1
+          fi
+
+          if [ "${#missing_secrets[@]}" -eq 3 ]; then
+            echo "Azure signing secrets not configured yet; manual run will produce an unsigned test build."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Azure Trusted Signing is only partially configured."
+          printf 'Missing: %s\n' "${missing_secrets[@]}" "${missing_vars[@]}"
+          exit 1
+
+      - run: npm ci
+
+      - run: npm test
+
+      - name: Package signed installer
+        if: steps.release.outputs.signed == 'true'
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          AZURE_SIGNING_PUBLISHER_NAME: ${{ vars.AZURE_SIGNING_PUBLISHER_NAME }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $builderArgs = @(
+            'electron-builder', '--win', '--publish', 'never',
+            "--config.win.azureSignOptions.endpoint=$env:AZURE_SIGNING_ENDPOINT",
+            "--config.win.azureSignOptions.codeSigningAccountName=$env:AZURE_SIGNING_ACCOUNT",
+            "--config.win.azureSignOptions.certificateProfileName=$env:AZURE_SIGNING_PROFILE"
+          )
+          # Passed only when set. An empty value writes publisherName="" into app-update.yml,
+          # which breaks auto-update verification for future installers.
+          if ($env:AZURE_SIGNING_PUBLISHER_NAME) {
+            $builderArgs += "--config.win.azureSignOptions.publisherName=$env:AZURE_SIGNING_PUBLISHER_NAME"
+          }
+          npx @builderArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package unsigned test build
+        if: steps.release.outputs.signed != 'true'
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm run dist:win
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify signature
+        if: steps.release.outputs.signed == 'true'
+        shell: pwsh
+        env:
+          AZURE_SIGNING_PUBLISHER_NAME: ${{ vars.AZURE_SIGNING_PUBLISHER_NAME }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem 'release/*.exe' | Select-Object -First 1
+          $signature = Get-AuthenticodeSignature $installer.FullName
+
+          Write-Host "File:      $($installer.Name)"
+          Write-Host "Status:    $($signature.Status)"
+          Write-Host "Subject:   $($signature.SignerCertificate.Subject)"
+          Write-Host "Issuer:    $($signature.SignerCertificate.Issuer)"
+          Write-Host "Timestamp: $($signature.TimeStamperCertificate.Subject)"
+
+          if ($signature.Status -ne 'Valid') {
+            throw "The installer is not validly signed: $($signature.StatusMessage)"
+          }
+          # Trusted Signing certificates live for three days; without a timestamp the installer expires that week.
+          if (-not $signature.TimeStamperCertificate) {
+            throw 'The signature carries no timestamp and will expire with the certificate.'
+          }
+          if ($env:AZURE_SIGNING_PUBLISHER_NAME) {
+            $subject = $signature.SignerCertificate.Subject
+            if ($subject -notlike "*CN=$($env:AZURE_SIGNING_PUBLISHER_NAME)*") {
+              throw "AZURE_SIGNING_PUBLISHER_NAME does not match the signing certificate. Set it to the CN in: $subject"
+            }
+          }
+
+      - name: Verify build
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          installers=(release/*.exe)
+          if [ "${#installers[@]}" -ne 1 ]; then
+            echo "Expected exactly one installer, found ${#installers[@]}."
+            find release -maxdepth 2 -type f -print || true
+            exit 1
+          fi
+          test -f release/latest.yml
+          test -f "${installers[0]}.blockmap"
+          grep -q "url: https://storage.googleapis.com/aniwaffle-desktop-character-releases" "release/win-unpacked/resources/app-update.yml"
+          test -f "release/win-unpacked/resources/app.asar.unpacked/node_modules/@livekit/av-win32-x64/ffmpeg.exe"
+          # Verify app.asar resolves all runtime ESM imports & native Windows modules (e.g. zod, @livekit/rtc-node)
+          rm -f release/asar-check.ok release/asar-check.err
+          ELECTRON_RUN_AS_NODE=1 "release/win-unpacked/Aniwaffle Desktop Character.exe" -e "const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url'); import(pathToFileURL(path.resolve('release/win-unpacked/resources/app.asar/dist/main/agent.js')).href).then(() => { fs.writeFileSync('release/asar-check.ok', 'ok'); process.exit(0); }).catch((e) => { fs.writeFileSync('release/asar-check.err', String(e && e.stack || e)); process.exit(1); })" || { cat release/asar-check.err 2>/dev/null || true; exit 1; }
+          test -f release/asar-check.ok
+          rm -f release/asar-check.ok release/asar-check.err
+          (cd release && sha256sum *.exe > SHA256SUMS-windows.txt)
+
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: aniwaffle-desktop-character-windows-x64-${{ steps.release.outputs.version }}
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+            release/SHA256SUMS-windows.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Authenticate to Google Cloud
+        if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup gcloud
+        if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Publish Windows update feed
+        if: github.ref_type == 'tag' && steps.release.outputs.prerelease == 'false'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: node .github/scripts/publish-update-feed.ts --release-dir release --manifest latest.yml --bucket aniwaffle-desktop-character-releases --version "$RELEASE_VERSION"
+
+  release:
+    name: Publish GitHub Release
+    needs: [macos, windows]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: aniwaffle-desktop-character-macos-arm64-${{ needs.macos.outputs.version }}
+          path: dist-release
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: aniwaffle-desktop-character-windows-x64-${{ needs.windows.outputs.version }}
+          path: dist-release
 
       - name: Publish GitHub Release
-        if: github.ref_type == 'tag'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-          PRERELEASE: ${{ steps.release.outputs.prerelease }}
+          PRERELEASE: ${{ needs.macos.outputs.prerelease }}
         run: |
           set -euo pipefail
+          cat dist-release/SHA256SUMS-macos.txt dist-release/SHA256SUMS-windows.txt > dist-release/SHA256SUMS.txt
           flags=(--title "Aniwaffle Desktop Character Demo $TAG" --generate-notes --verify-tag)
           if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
-          gh release create "$TAG" "${flags[@]}" release/*.dmg release/SHA256SUMS.txt
+          gh release create "$TAG" "${flags[@]}" dist-release/*.dmg dist-release/*.exe dist-release/SHA256SUMS.txt

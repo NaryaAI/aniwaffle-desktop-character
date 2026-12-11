@@ -55,7 +55,7 @@ function loadSettings() {
 function writeSettings() {
   fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
   fs.writeFileSync(settingsFile(), JSON.stringify(stored, null, 2), { mode: 0o600 })
-  fs.chmodSync(settingsFile(), 0o600) // it holds the keys: also when the file was already there
+  if (process.platform !== 'win32') fs.chmodSync(settingsFile(), 0o600) // it holds the keys: also when the file was already there
 }
 
 // The app's language (Settings: EN | 日本語). Lumi's own language is her persona's business, not this.
@@ -195,7 +195,9 @@ handle('mic-access', async () => (process.platform !== 'darwin' || systemPrefere
 let dragFrom: Electron.Rectangle | undefined
 on('drag-start', () => { dragFrom = win?.getBounds() })
 on('drag', (dx, dy) => {
-  if (win && dragFrom && isNumber(dx) && isNumber(dy)) win.setPosition(Math.round(dragFrom.x + dx), Math.round(dragFrom.y + dy), false)
+  if (win && dragFrom && isNumber(dx) && isNumber(dy)) {
+    win.setBounds({ x: Math.round(dragFrom.x + dx), y: Math.round(dragFrom.y + dy), width: dragFrom.width, height: dragFrom.height }, false)
+  }
 })
 on('pass', (through) => win?.setIgnoreMouseEvents(Boolean(through), { forward: true }))
 
@@ -273,7 +275,7 @@ function createCharacter() {
   })
   win.setAlwaysOnTop(true, 'floating')
   // Also makes the app Dock-less (needed under `npm start`) and keeps her visible when the app is hidden (⌘H, Hide Others).
-  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   win.once('ready-to-show', () => win?.showInactive())
   win.on('closed', () => { win = undefined })
   win.loadURL(page('character'))
@@ -344,8 +346,9 @@ app.whenReady().then(() => {
   // `npm start` runs Electron's own app: give it Lumi's Dock icon, as the packaged app has.
   if (!app.isPackaged) app.dock?.setIcon(path.join(root, 'build/icon.png'))
   loadSettings()
-  tray = new Tray(nativeImage.createFromPath(path.join(root, 'assets/lumi/tray.png')))
+  tray = new Tray(nativeImage.createFromPath(path.join(root, process.platform === 'win32' ? 'assets/lumi/avatar.png' : 'assets/lumi/tray.png')))
   tray.setToolTip('Aniwaffle Desktop Character')
+  if (process.platform === 'win32') tray.on('click', () => tray?.popUpContextMenu())
   const character = createCharacter()
   character.on('show', updateTray)
   character.on('hide', updateTray)
