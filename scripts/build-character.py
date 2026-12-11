@@ -407,7 +407,12 @@ def main() -> None:
     if src_dir is not None:
         # 1. Load mouth layers and auto-detect the shared mouth bounding box
         mouth_imgs: dict[str, np.ndarray] = {}
-        mouth_diff = np.zeros((CANVAS_H, CANVAS_W), dtype=bool)
+        mouth_diffs: dict[str, np.ndarray] = {}
+        face_cx = (face_x0 + face_x1) // 2
+        mouth_band_x0 = face_cx - int(head_w * 0.18)
+        mouth_band_x1 = face_cx + int(head_w * 0.18)
+        mouth_band_y0 = hy0 + int(head_h * 0.64)
+        mouth_band_y1 = hy0 + int(head_h * 0.95)
         for mname in ("mouth-open", "smile-open"):
             p = find_image(src_dir, (mname,))
             if p is None:
@@ -415,14 +420,28 @@ def main() -> None:
             aligned = align_to_neutral(Image.open(p), neutral_rgba, placement)
             mouth_imgs[mname] = aligned
             d = np.abs(aligned[..., :3] - neutral_rgba[..., :3]).sum(axis=2) > 40.0
-            # Mouth lives in the lower half of the head
-            d[:hy0 + int(head_h * 0.56), :] = False
-            d[hy0 + int(head_h * 0.95):, :] = False
+            # Restrict to the lower-center mouth zone so smiling eye squints in smile-open cannot hijack mouth detection.
+            d[:mouth_band_y0, :] = False
+            d[mouth_band_y1:, :] = False
+            d[:, :mouth_band_x0] = False
+            d[:, mouth_band_x1:] = False
             d &= solid_face
-            mouth_diff |= d
+            mouth_diffs[mname] = d
 
         if mouth_imgs:
-            comp = largest_component_box(mouth_diff)
+            # Prefer mouth-open to anchor the mouth cluster (it changes only the mouth), then union smile-open nearby.
+            anchor = largest_component_box(mouth_diffs["mouth-open"]) if "mouth-open" in mouth_diffs else None
+            if anchor is not None and "smile-open" in mouth_diffs:
+                ax0, ay0, ax1, ay1 = anchor
+                aw_m, ah_m = max(24, ax1 - ax0), max(16, ay1 - ay0)
+                near = np.zeros((CANVAS_H, CANVAS_W), dtype=bool)
+                near[max(0, ay0 - ah_m):min(CANVAS_H, ay1 + ah_m), max(0, ax0 - aw_m):min(CANVAS_W, ax1 + aw_m)] = True
+                comp = largest_component_box(mouth_diffs["mouth-open"] | (mouth_diffs["smile-open"] & near))
+            else:
+                mouth_union = np.zeros((CANVAS_H, CANVAS_W), dtype=bool)
+                for md in mouth_diffs.values():
+                    mouth_union |= md
+                comp = largest_component_box(mouth_union)
             if comp is None:
                 raise ValueError("Could not detect mouth differences in mouth-open / smile-open.")
             mx0, my0, mx1, my1 = comp
@@ -442,29 +461,108 @@ def main() -> None:
             ("surprised", ("surprised",)),
             ("startled", ("startled",)),
         ]
-        mouth_excl = (
-            ellipse_mask(
-                (mouth_box_union[0] - 8, mouth_box_union[1] - 10, mouth_box_union[2] + 8, mouth_box_union[3] + 10),
-                feather=4.0,
-            )
-            if mouth_box_union is not None
-            else np.zeros((CANVAS_H, CANVAS_W), dtype=np.float32)
-        )
+        # Exclude the drawn mouth area (laugh/sparkle open wide and high above neutral's closed mouth)
+        # using a rounded-rectangle mask strictly over the mouth column so wide horizontal upper lips
+        # never leak in while leaving the left/right eye sockets untouched.
+        if mouth_box_union is not None:
+            mx_e0 = max(0, mouth_box_union[0] - 4)
+            my_e0 = max(0, mouth_box_union[1] - 16)
+            mx_e1 = min(CANVAS_W, mouth_box_union[2] + 4)
+            my_e1 = min(CANVAS_H, mouth_box_union[3] + 12)
+            mrect = Image.new("L", (CANVAS_W, CANVAS_H), 0)
+            ImageDraw.Draw(mrect).rounded_rectangle((mx_e0, my_e0, mx_e1, my_e1), radius=28, fill=255)
+            mouth_excl = np.asarray(mrect.filter(ImageFilter.GaussianBlur(3.5)), dtype=np.float32) / 255.0
+        else:
+            mouth_excl = np.zeros((CANVAS_H, CANVAS_W), dtype=np.float32)
+
+        # Load and align all present face expressions first so we can compute solid open-eye sockets
+        # (prevents faint lower-iris arcs or moving-clip eye shifts from peeking through closed-eye layers).
+        face_imgs: dict[str, np.ndarray] = {}
         for out_name, aliases in face_specs:
             p = find_image(src_dir, aliases)
-            if p is None:
-                continue
-            aligned = align_to_neutral(Image.open(p), neutral_rgba, placement)
-            d = np.abs(aligned[..., :3] - neutral_rgba[..., :3]).sum(axis=2) > 32.0
-            d &= solid_face
-            # Keep eyes/brows/blush above the mouth bottom
-            eye_top = hy0 + int(head_h * 0.34)
-            eye_bot = (mouth_box_union[1] + 6) if mouth_box_union is not None else (hy0 + int(head_h * 0.78))
-            d[:eye_top, :] = False
-            d[eye_bot:, :] = False
-            grown = Image.fromarray((d * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))
-            mask = (np.asarray(grown.filter(ImageFilter.GaussianBlur(3)), dtype=np.float32) / 255.0) * (1.0 - mouth_excl)
-            boxes[out_name] = save_layer(out_dir, out_name, aligned, mask, neutral_alpha)
+            if p is not None:
+                face_imgs[out_name] = align_to_neutral(Image.open(p), neutral_rgba, placement)
+
+        eye_top = hy0 + int(head_h * 0.34)
+        eye_bot = (mouth_box_union[1] + 24) if mouth_box_union is not None else (hy0 + int(head_h * 0.80))
+        search_x0 = hx0 + int(head_w * 0.22)
+        search_x1 = hx1 - int(head_w * 0.22)
+        search_face = np.zeros((CANVAS_H, CANVAS_W), dtype=bool)
+        search_face[eye_top:eye_bot, search_x0:search_x1] = neutral_alpha[eye_top:eye_bot, search_x0:search_x1] > 200
+
+        # Estimate cheek/skin median RGB from the lower-center nose/upper-cheek band (between eyes and mouth).
+        skin_y0 = hy0 + int(head_h * 0.56)
+        skin_y1 = (mouth_box_union[1] - 4) if mouth_box_union is not None else (hy0 + int(head_h * 0.68))
+        skin_x0 = face_cx - int(head_w * 0.14)
+        skin_x1 = face_cx + int(head_w * 0.14)
+        skin_patch = neutral_rgba[skin_y0:max(skin_y0 + 8, skin_y1), skin_x0:skin_x1]
+        skin_valid = skin_patch[skin_patch[..., 3] > 200][..., :3]
+        skin_rgb = np.median(skin_valid, axis=0) if len(skin_valid) >= 20 else np.array([250.0, 232.0, 222.0], dtype=np.float32)
+
+        # Build solid left & right open-eye socket masks from strong eye diffs (prefer closed-eye layers when present).
+        eye_union = np.zeros((CANVAS_H, CANVAS_W), dtype=bool)
+        socket_sources = [k for k in ("proud", "laugh") if k in face_imgs] or list(face_imgs.keys())
+        for sname in socket_sources:
+            ed = np.abs(face_imgs[sname][..., :3] - neutral_rgba[..., :3]).sum(axis=2) > 36.0
+            ed &= search_face
+            ed[mouth_excl > 0.2] = False
+            eye_union |= ed
+
+        eye_sockets = np.zeros((CANVAS_H, CANVAS_W), dtype=np.float32)
+        eye_mid_y = (eye_top + eye_bot) // 2
+        socket_boxes: list[tuple[int, int, int, int]] = []
+        for side_x0, side_x1 in ((search_x0, face_cx), (face_cx, search_x1)):
+            side_mask = np.zeros_like(eye_union)
+            side_mask[:, side_x0:side_x1] = eye_union[:, side_x0:side_x1]
+            comp = largest_component_box(side_mask)
+            if comp is not None:
+                sx0, sy0, sx1, sy1 = comp
+                socket_boxes.append((sx0, sy0, sx1, sy1))
+                # Pad each eye socket generously downward so lower-iris arcs & tilted clip eyes stay completely covered.
+                ex0 = max(search_x0, sx0 - 10)
+                ey0 = max(eye_top, sy0 - 6)
+                ex1 = min(search_x1, sx1 + 10)
+                ey1 = min(eye_bot, sy1 + 18)
+                eye_sockets = np.maximum(eye_sockets, ellipse_mask((ex0, ey0, ex1, ey1), feather=6.0))
+
+        # Anchor cheek horizontal bounds and upper brow cutoff to the detected eyes (independent of hair width/ahoge).
+        if socket_boxes:
+            cheek_x0 = max(search_x0, min(b[0] for b in socket_boxes) - 18)
+            cheek_x1 = min(search_x1, max(b[2] for b in socket_boxes) + 18)
+            eye_top = max(eye_top, min(b[1] for b in socket_boxes) - 24)
+            eye_mid_y = int(round(sum((b[1] + b[3]) / 2.0 for b in socket_boxes) / len(socket_boxes)))
+        else:
+            cheek_x0, cheek_x1 = search_x0, search_x1
+
+        cheek_face = np.zeros((CANVAS_H, CANVAS_W), dtype=bool)
+        cheek_face[eye_top:eye_bot, cheek_x0:cheek_x1] = neutral_alpha[eye_top:eye_bot, cheek_x0:cheek_x1] > 200
+        cheek_env = np.asarray(
+            Image.fromarray((cheek_face * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(5)),
+            dtype=np.float32,
+        ) / 255.0
+
+        for out_name, aligned in face_imgs.items():
+            rgb_diff = np.abs(aligned[..., :3] - neutral_rgba[..., :3]).sum(axis=2)
+            # Lower threshold (18) captures soft blush and faint lower-iris rims cleanly.
+            d = rgb_diff > 18.0
+            d &= cheek_face
+            d[mouth_excl > 0.15] = False
+            grown = Image.fromarray((d * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(15))
+            diff_mask = np.asarray(grown.filter(ImageFilter.GaussianBlur(6)), dtype=np.float32) / 255.0
+
+            mask = np.maximum(diff_mask, eye_sockets) * cheek_env * (1.0 - mouth_excl)
+
+            # Exclude unchanged hair/bang pixels above eye center so swaying bangs on motion clips never double-ghost.
+            non_skin_expr = np.abs(aligned[..., :3] - skin_rgb).sum(axis=2) > 55.0
+            non_skin_base = np.abs(neutral_rgba[..., :3] - skin_rgb).sum(axis=2) > 55.0
+            unchanged_hair = non_skin_expr & non_skin_base & (rgb_diff < 26.0)
+            unchanged_hair[eye_mid_y:, :] = False
+            if unchanged_hair.any():
+                hair_dil = Image.fromarray((unchanged_hair * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3))
+                hair_soft = np.asarray(hair_dil.filter(ImageFilter.GaussianBlur(2.0)), dtype=np.float32) / 255.0
+                mask = mask * (1.0 - hair_soft)
+
+            boxes[out_name] = save_layer(out_dir, out_name, aligned, np.clip(mask, 0.0, 1.0), neutral_alpha)
 
     (out_dir / "layers.json").write_text(json.dumps(boxes, indent=2) + "\n", encoding="utf-8")
 
