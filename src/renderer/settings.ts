@@ -11,11 +11,18 @@ let t = translator(lang)
 // A name with its own entry in i18n.ts is translated; brand names (OpenAI, Groq…) stay as they are.
 const named = (key: string, fallback: string) => (key in STRINGS.en ? t(key) : fallback)
 
+const charById = new Map(s.characters.map((c) => [c.id, c]))
+for (const c of s.characters) select('character').add(new Option(c.name, c.id))
 for (const id of Object.keys(s.waffleModels)) select('aw-model').add(new Option('', id))
 for (const id of Object.keys(s.llmProviders)) select('llm-provider').add(new Option('', id))
 for (const id of Object.keys(s.asrProviders)) select('asr-provider').add(new Option('', id))
 select('asr-provider').add(new Option('', 'none'))
 if (![...select('aw-base').options].some((o) => o.value === s.aniwaffle.baseUrl)) select('aw-base').add(new Option(s.aniwaffle.baseUrl, s.aniwaffle.baseUrl))
+
+select('character').value = s.character
+if (select('character').selectedIndex < 0 && s.characters[0]) select('character').value = s.characters[0].id
+const selectedChar = () => charById.get(select('character').value) ?? s.characters[0]
+let activeCharId = selectedChar()?.id ?? s.character
 
 select('aw-base').value = s.aniwaffle.baseUrl
 select('aw-model').value = s.aniwaffle.model
@@ -26,7 +33,14 @@ input('llm-base').value = s.llm.baseURL
 select('asr-provider').value = s.asr.provider
 select('asr-language').value = s.asr.language
 if (select('asr-language').selectedIndex < 0) select('asr-language').value = '' // a language no longer offered (Chinese): Auto
-$<HTMLTextAreaElement>('persona').value = s.persona || s.defaultPersona
+$<HTMLTextAreaElement>('persona').value = s.persona || selectedChar()?.defaultPersona || s.defaultPersona
+
+function syncCharacter() {
+  const char = selectedChar()
+  if (!char) return
+  $<HTMLImageElement>('avatar').src = `../../assets/characters/${encodeURIComponent(char.id)}/avatar.png`
+  $('persona-label').textContent = t('persona.label', { name: char.name })
+}
 
 // clear: empty the field (after saving, or when the service changes); a language switch keeps what was typed.
 function keyField(field: HTMLInputElement, name: string, fallback: string, clear: boolean) {
@@ -59,6 +73,7 @@ let voiceNote = '' // an i18n key, or '' (an error from the server is shown as i
 function render() {
   translatePage(t, lang)
   document.title = t('settings.window')
+  syncCharacter()
   for (const o of select('aw-model').options) o.text = s.waffleModels[o.value] // product names, the same in every language
   for (const o of select('llm-provider').options) o.text = named(`provider.${o.value}`, s.llmProviders[o.value].name)
   for (const o of select('asr-provider').options) o.text = o.value === 'none' ? t('asr.none') : named(`provider.${o.value}`, s.asrProviders[o.value].name)
@@ -89,13 +104,30 @@ function note(key: string) {
   $('aw-voice-note').textContent = key ? t(key) : ''
 }
 
+select('character').addEventListener('change', () => {
+  const prev = charById.get(activeCharId)
+  const next = selectedChar()
+  if (!next) return
+  activeCharId = next.id
+  const personaBox = $<HTMLTextAreaElement>('persona')
+  if (!personaBox.value.trim() || (prev && personaBox.value.trim() === prev.defaultPersona.trim())) {
+    personaBox.value = next.defaultPersona
+  }
+  const voiceSelect = select('aw-voice')
+  if (prev && (!voiceSelect.value || voiceSelect.value === prev.defaultVoiceId)) {
+    if ([...voiceSelect.options].some((o) => o.value === next.defaultVoiceId)) {
+      voiceSelect.value = next.defaultVoiceId
+    }
+  }
+  syncCharacter()
+})
 select('llm-provider').addEventListener('change', () => {
   input('llm-model').value = ''
   input('llm-base').value = ''
   syncLlm()
 })
 select('asr-provider').addEventListener('change', () => syncAsr())
-$('persona-reset').addEventListener('click', () => { $<HTMLTextAreaElement>('persona').value = s.defaultPersona })
+$('persona-reset').addEventListener('click', () => { $<HTMLTextAreaElement>('persona').value = selectedChar()?.defaultPersona ?? s.defaultPersona })
 $('quit').addEventListener('click', () => api.send('quit')) // main asks first
 
 async function loadVoices() {
@@ -137,6 +169,7 @@ $('form').addEventListener('submit', async (e) => {
   if (input('llm-key').value.trim()) keys[keyName('llm', llmProvider)] = input('llm-key').value.trim()
   if (asrProvider !== 'none' && input('asr-key').value.trim()) keys[keyName('asr', asrProvider)] = input('asr-key').value.trim()
   const saved = await api.invoke('settings:save', {
+    character: select('character').value,
     aniwaffle: { baseUrl: select('aw-base').value, model: select('aw-model').value, ...(select('aw-voice').value ? { voiceId: select('aw-voice').value } : {}) },
     llm: { provider: llmProvider, model: input('llm-model').value.trim(), baseURL: input('llm-base').value.trim() },
     asr: { provider: asrProvider, language: select('asr-language').value },

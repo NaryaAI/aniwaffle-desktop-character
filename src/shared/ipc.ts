@@ -16,10 +16,19 @@ export interface AsrSettings {
 
 export interface LlmProvider { name: string; model: string; baseURL?: string; noKey?: boolean; ownUrl?: boolean }
 export interface Voice { id: string; name: string }
+export interface CharacterInfo {
+  id: string
+  name: string
+  defaultVoiceId: string
+  defaultPersona: string
+  hasClips: boolean
+}
 
 export interface Status {
   mode: Mode
   lang: Lang
+  character: string
+  characterName: string
   hasAsr: boolean
   /** i18n keys of what Settings still needs */
   missing: string[]
@@ -32,6 +41,8 @@ export interface Status {
 /** Settings as the Settings window sees them: whether a key is saved, never the key. */
 export interface SettingsView {
   language: Lang
+  character: string
+  characters: CharacterInfo[]
   aniwaffle: AniwaffleSettings
   llm: LlmSettings
   asr: AsrSettings
@@ -45,6 +56,7 @@ export interface SettingsView {
 }
 
 export interface SettingsSave {
+  character?: string
   aniwaffle: Partial<AniwaffleSettings>
   llm: LlmSettings
   asr: AsrSettings

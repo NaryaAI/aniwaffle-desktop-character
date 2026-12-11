@@ -10,5 +10,5 @@ Lumi ships these components. Their full license texts are inside the app, next t
 - **FFmpeg** (`@livekit/av-darwin-arm64`, built by LiveKit without GPL or non-free components):
   LGPL 2.1 or later, see `NOTICE` in that package.
 - **Electron**: MIT License.
-- **Lumi artwork** (her drawings and motion clips in `assets/lumi/`): © Narya.ai Inc. All rights reserved; not licensed
+- **Built-in character artwork** (**Lumi** in `assets/characters/lumi/` and **Yukino** in `assets/characters/yukino/`): © Narya.ai Inc. All rights reserved; not licensed
   for use outside this app.

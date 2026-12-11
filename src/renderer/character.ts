@@ -26,23 +26,38 @@ interface Clip { frames: number; fps: number; face: number[][]; gain: number[] }
 const api = window.api
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const stage = $('stage')
-let status: Status = { missing: [], hasAsr: false, mode: 'ptt', ready: false, lang: 'en' }
+const charId = new URLSearchParams(location.search).get('character') || 'lumi'
+const charDir = `../../assets/characters/${encodeURIComponent(charId)}`
+let status: Status = { missing: [], hasAsr: false, mode: 'ptt', ready: false, lang: 'en', character: charId, characterName: charId }
 let t = translator('en') // the app's language comes with each status (Settings: EN | 日本語)
 const newReply = (): Reply => ({ raw: '', from: null, cut: false, done: false, doneAt: 0, told: 0, ended: false, waved: new Set() })
 let reply = newReply() // the reply being spoken; told/ended: see tell(); waved: sentences she waved for
 
-// ---------- Lumi: one base image, pixel-aligned layers (two mouths, five faces: eyes, brows, blush) ----------
+// ---------- Character pack: one base image + optional pixel-aligned layers (mouths & expressions) ----------
 
-const layers: Record<string, number[]> = await (await fetch('../../assets/lumi/layers.json')).json()
-const [W, H] = layers.size
+const layers: Record<string, number[]> = await (await fetch(`${charDir}/layers.json`)).json()
+const [W, H] = layers.size ?? [970, 1280]
 const FACES = ['proud', 'surprised', 'laugh', 'sparkle', 'startled']
+$<HTMLImageElement>('base').src = `${charDir}/neutral.webp`
 for (const name of ['mouth-open', 'smile-open', ...FACES]) {
-  const [x0, y0, x1] = layers[name]
-  Object.assign($(name).style, { left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`, width: `${((x1 - x0) / W) * 100}%` })
+  const box = layers[name]
+  const el = $<HTMLImageElement>(name)
+  const faceEl = $<HTMLImageElement>(`face-${name}`)
+  if (!box) {
+    el.hidden = true
+    faceEl.hidden = true
+    continue
+  }
+  const [x0, y0, x1, y1] = box
+  el.src = `${charDir}/${name}.webp`
+  Object.assign(el.style, { left: `${(x0 / W) * 100}%`, top: `${(y0 / H) * 100}%`, width: `${((x1 - x0) / W) * 100}%` })
+  faceEl.src = `${charDir}/${name}.webp`
+  Object.assign(faceEl.style, { width: `${x1 - x0}px`, height: `${y1 - y0}px` })
 }
 
 /** A layer on the stills and its copy on a gesture's face (see placeFace). */
 function showLayer(name: string, on: boolean, onFace = on) {
+  if (!layers[name]) return
   $(name).style.opacity = on ? '1' : '0'
   $(`face-${name}`).style.opacity = onFace ? '1' : '0'
 }
@@ -57,16 +72,19 @@ function setMouth(next: typeof mouth) {
   if (next === mouth || now - mouthAt < 70) return
   mouth = next
   mouthAt = now
-  showLayer('mouth-open', next === 'half')
-  showLayer('smile-open', next === 'wide')
+  const hasHalf = Boolean(layers['mouth-open'])
+  const hasWide = Boolean(layers['smile-open'])
+  showLayer('mouth-open', next === 'half' || (next === 'wide' && !hasWide && hasHalf))
+  showLayer('smile-open', next === 'wide' && hasWide)
 }
 
 // Eyes: her usual ones (base) or a tag face from FACES, which holds. A blink closes her usual eyes (proud's).
 let eyes: string | null = null
 let blinking = false
 function showEyes() { // on a gesture's face only the tag face: the clip blinks by itself
-  const shown = eyes ?? (blinking ? 'proud' : null)
-  for (const name of FACES) showLayer(name, name === shown, name === eyes)
+  const activeEyes = eyes && layers[eyes] ? eyes : null
+  const shown = activeEyes ?? (blinking && layers.proud ? 'proud' : null)
+  for (const name of FACES) showLayer(name, name === shown, name === activeEyes)
 }
 
 function blink() {
@@ -156,11 +174,15 @@ function act(now: Acting | null) {
 // drawn onto the clip's moving face, frame by frame. The next gesture loads in the hidden player while the shown one
 // holds its frame, so she never blanks between two.
 
-const clips: Record<string, Clip> = await (await fetch('../../assets/lumi/clips/clips.json')).json()
+let clips: Record<string, Clip> = {}
+try {
+  const res = await fetch(`${charDir}/clips/clips.json`)
+  if (res.ok) clips = await res.json()
+} catch {}
 const seconds: Record<string, number> = {}
 for (const [name, c] of Object.entries(clips)) seconds[name] = c.frames / c.fps
 const clipUrls: Record<string, Promise<string>> = {}
-const clipUrl = (name: string) => (clipUrls[name] ??= fetch(`../../assets/lumi/clips/${name}.webm`).then((r) => r.blob()).then(URL.createObjectURL)
+const clipUrl = (name: string) => (clipUrls[name] ??= fetch(`${charDir}/clips/${name}.webm`).then((r) => r.blob()).then(URL.createObjectURL)
   .catch((e) => { delete clipUrls[name]; throw e })) // a failed load is tried again next time
 for (const name of Object.keys(clips)) clipUrl(name).catch(() => {}) // ready before the first one plays
 
@@ -175,11 +197,7 @@ let recent: string[] = [] // gestures made so far, oldest first
 let listenedAt = -Infinity
 let lookedAt = 0
 
-const faceLayers = [...face.children] as HTMLImageElement[]
-for (const img of faceLayers) {
-  const [x0, y0, x1, y1] = layers[img.dataset.layer!]
-  Object.assign(img.style, { width: `${x1 - x0}px`, height: `${y1 - y0}px` })
-}
+const faceLayers = ([...face.children] as HTMLImageElement[]).filter((img) => Boolean(layers[img.dataset.layer!]))
 
 /** Lay her mouths and eyes on the clip's face: layer pixels → canvas → clip pixels → shown pixels. */
 function placeFace(name: string, frame: number) {
@@ -475,6 +493,9 @@ api.on('status', (next) => {
   status = next
   t = translator(status.lang)
   translatePage(t, status.lang)
+  const charName = status.characterName || 'Lumi'
+  character.ariaLabel = charName
+  $('text').ariaLabel = t('bar.label', { name: charName })
   stage.classList.toggle('call', status.mode === 'call')
   $<HTMLButtonElement>('call').disabled = !status.hasAsr
   $('call').title = status.mode === 'call' ? t('call.end') : t('call.start')
@@ -644,7 +665,7 @@ function refresh() {
   else leaveTimer = setTimeout(() => stage.classList.remove('active'), 1200)
   stage.classList.toggle('talking', held)
   $<HTMLInputElement>('text').placeholder = t(held ? (latched ? 'bar.latched' : 'bar.holding')
-    : status.mode === 'call' ? 'bar.call' : status.hasAsr ? 'bar.idle' : 'bar.noAsr')
+    : status.mode === 'call' ? 'bar.call' : status.hasAsr ? 'bar.idle' : 'bar.noAsr', { name: status.characterName || 'Lumi' })
 }
 
 let passing: boolean | null = null

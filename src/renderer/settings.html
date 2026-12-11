@@ -11,10 +11,17 @@
   <div id="titlebar" data-t="settings">Settings</div>
   <form id="form" autocomplete="off" novalidate>
     <header>
-      <img src="../../assets/lumi/avatar.png" alt="">
+      <img id="avatar" alt="">
       <h1>Aniwaffle Desktop Character</h1>
       <div id="lang" role="radiogroup" data-t-label="settings.language" aria-label="Language"></div>
     </header>
+
+    <section>
+      <h2 data-t="sec.character">Character</h2>
+      <label><span data-t="character.label">Active character</span>
+        <select id="character"></select>
+      </label>
+    </section>
 
     <section>
       <h2 data-t="sec.voice">Voice · Aniwaffle</h2>
@@ -74,7 +81,7 @@
 
     <section>
       <h2 data-t="sec.persona">Persona</h2>
-      <label><span data-t="persona.label">Who Lumi is (the system prompt sent to the LLM)</span>
+      <label><span id="persona-label">Who the character is (the system prompt sent to the LLM)</span>
         <textarea id="persona" rows="6" spellcheck="false"></textarea>
       </label>
       <button id="persona-reset" type="button" class="link" data-t="persona.reset">Restore default</button>

@@ -1,4 +1,4 @@
-// Which gesture (assets/lumi/clips, scripts/build-clips.py) Lumi makes while she talks.
+// Which gesture (assets/characters/<id>/clips, scripts/build-clips.py) a character makes while talking.
 // Each gesture starts and ends in her rest pose, so one follows another; the window picks the next one
 // for the sentence she is saying when the last one ends.
 import { spokenText } from './beats.ts'

@@ -3,5 +3,6 @@ release/
 dist/
 .DS_Store
 .env
-# source art and clips stay local; the app ships only assets/lumi/
-assets/lumi-source/
+__pycache__/
+# raw source art and clips stay local; the app ships built packs under assets/characters/
+assets/*-source/

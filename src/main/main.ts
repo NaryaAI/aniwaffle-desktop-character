@@ -6,11 +6,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { pickLanguage, STRINGS, translator, type Lang, type Translate } from '../shared/i18n.ts'
 import type { AniwaffleSettings, AsrSettings, FromPage, Invoke, LlmSettings, Mode, SendToPage, Status } from '../shared/ipc.ts'
 import { ASR_PROVIDERS, createAgent, DEFAULT_PERSONA, listVoices, LLM_PROVIDERS, WAFFLE_MODELS, type AgentConfig } from './agent.ts'
+import { findCharacter, listCharacters } from './characters.ts'
 import { createUpdater } from './updater.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const preload = path.join(root, 'dist/preload.cjs')
-const page = (name: string) => `aniwaffle://app/dist/renderer/${name}.html`
+const page = (name: string, query = '') => `aniwaffle://app/dist/renderer/${name}.html${query}`
 
 // The pages load as aniwaffle://app/… so they are a secure context (microphone, AudioWorklet) and can fetch their assets.
 protocol.registerSchemesAsPrivileged([{ scheme: 'aniwaffle', privileges: { standard: true, secure: true, supportFetchAPI: true } }])
@@ -20,6 +21,7 @@ if (!app.requestSingleInstanceLock()) app.quit()
 // ---------- settings: one JSON file in the app's data folder, only the user can read it (keys included) ----------
 
 interface Settings {
+  character: string
   aniwaffle: AniwaffleSettings
   llm: LlmSettings
   asr: AsrSettings
@@ -29,19 +31,30 @@ interface Settings {
   language?: string
 }
 const DEFAULTS: Omit<Settings, 'apiKeys'> = {
+  character: 'lumi',
   aniwaffle: { baseUrl: 'https://aniwaffle.com', voiceId: 'builtin_voice_051', model: 'waffle:0.1-flash-preview' },
   llm: { provider: 'openai', model: '', baseURL: '' },
   asr: { provider: 'soniox', language: '' },
-  persona: '', // empty = DEFAULT_PERSONA, so a new default reaches everyone who never edited it
+  persona: '', // empty = active character's defaultPersona, so a new default reaches everyone who never edited it
 }
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json')
 const legacySettingsFile = () => path.join(path.dirname(app.getPath('userData')), 'Lumi', 'settings.json')
 const stored: Settings = { ...structuredClone(DEFAULTS), apiKeys: {} }
 
+const characters = () => listCharacters(root)
+const activeCharacter = () => findCharacter(characters(), stored.character, DEFAULT_PERSONA)
+const characterAsset = (id: string, file: string) => path.join(root, 'assets', 'characters', id, file)
+function trayIcon(id: string) {
+  const preferred = characterAsset(id, process.platform === 'win32' ? 'avatar.png' : 'tray.png')
+  const fallback = characterAsset(id, 'avatar.png')
+  return nativeImage.createFromPath(fs.existsSync(preferred) ? preferred : fallback)
+}
+
 function loadSettings() {
   try {
     const file = fs.existsSync(settingsFile()) ? settingsFile() : legacySettingsFile()
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
+    stored.character = typeof saved.character === 'string' ? saved.character : DEFAULTS.character
     stored.aniwaffle = { ...DEFAULTS.aniwaffle, ...saved.aniwaffle }
     stored.llm = { ...DEFAULTS.llm, ...saved.llm }
     if (!(stored.llm.provider in LLM_PROVIDERS)) stored.llm = { ...DEFAULTS.llm }
@@ -50,7 +63,8 @@ function loadSettings() {
     stored.apiKeys = saved.apiKeys ?? {} // `keys` was the keychain-encrypted form: those are asked for again
     stored.language = saved.language
   } catch {}
-  setLanguage(pickLanguage(stored.language, app.getPreferredSystemLanguages()[0])) // the first time: the Mac's own language
+  stored.character = activeCharacter().id
+  setLanguage(pickLanguage(stored.language, app.getPreferredSystemLanguages()[0])) // the first time: the system's own language
 }
 
 function writeSettings() {
@@ -90,7 +104,7 @@ function effectiveConfig(): AgentConfig {
     },
     llm,
     asr: { ...stored.asr, apiKey: asrKey },
-    persona: stored.persona,
+    persona: stored.persona || activeCharacter().defaultPersona,
   }
 }
 
@@ -121,7 +135,8 @@ const send: SendToPage = (channel, ...args) => { if (win && !win.isDestroyed()) 
 
 function status(extra: Partial<Status> = {}) {
   const cfg = effectiveConfig()
-  send('status', { mode, lang, hasAsr: Boolean(cfg.asr.apiKey), missing: missing(cfg), ready: Boolean(agent), error: startError, ...extra })
+  const char = activeCharacter()
+  send('status', { mode, lang, character: char.id, characterName: char.name, hasAsr: Boolean(cfg.asr.apiKey), missing: missing(cfg), ready: Boolean(agent), error: startError, ...extra })
   updateTray()
 }
 
@@ -205,24 +220,37 @@ on('pass', (through) => win?.setIgnoreMouseEvents(Boolean(through), { forward: t
 // settings window: keys go in, never come back out
 handle('settings:get', () => {
   const hasKey = Object.fromEntries(Object.keys(stored.apiKeys).map((k) => [k, true]))
+  const chars = characters()
+  const char = findCharacter(chars, stored.character, DEFAULT_PERSONA)
   const { aniwaffle, llm, asr, persona } = stored
-  return { language: lang, aniwaffle, llm, asr, persona, hasKey, envAniwaffle: Boolean(process.env.ANIWAFFLE_API_KEY), llmProviders: LLM_PROVIDERS, asrProviders: ASR_PROVIDERS, waffleModels: WAFFLE_MODELS, defaultPersona: DEFAULT_PERSONA }
+  return { language: lang, character: char.id, characters: chars, aniwaffle, llm, asr, persona, hasKey, envAniwaffle: Boolean(process.env.ANIWAFFLE_API_KEY), llmProviders: LLM_PROVIDERS, asrProviders: ASR_PROVIDERS, waffleModels: WAFFLE_MODELS, defaultPersona: char.defaultPersona }
 })
 
 handle('settings:save', async (arg) => {
   const next = fields(arg)
   const baseUrl = fields(next.aniwaffle).baseUrl
   if (baseUrl && !isServer(baseUrl)) return { error: t('error.unknownServer') }
+  const prevChar = stored.character
+  const chars = characters()
+  if (typeof next.character === 'string' && chars.some((c) => c.id === next.character)) {
+    stored.character = next.character
+  }
+  const char = findCharacter(chars, stored.character, DEFAULT_PERSONA)
+  stored.character = char.id
   stored.aniwaffle = { ...stored.aniwaffle, ...pick(next.aniwaffle, ['baseUrl', 'voiceId', 'model']) }
   stored.llm = { ...stored.llm, ...pick(next.llm, ['provider', 'model', 'baseURL']) }
   stored.asr = { ...stored.asr, ...pick(next.asr, ['provider', 'language']) }
   const persona = String(next.persona ?? '').trim()
-  stored.persona = persona === DEFAULT_PERSONA ? '' : persona
+  stored.persona = persona === char.defaultPersona ? '' : persona
   for (const [name, value] of Object.entries(fields(next.keys))) {
     if (value === null) setKey(name, '')
     else if (typeof value === 'string' && value.trim()) setKey(name, value.trim())
   }
   writeSettings()
+  if (stored.character !== prevChar) {
+    tray?.setImage(trayIcon(char.id))
+    if (win && !win.isDestroyed()) win.loadURL(page('character', `?character=${encodeURIComponent(char.id)}`))
+  }
   await restartAgent()
   const cfg = effectiveConfig()
   return { ok: true, missing: missing(cfg), ready: Boolean(agent) }
@@ -279,7 +307,7 @@ function createCharacter() {
   if (process.platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   win.once('ready-to-show', () => win?.showInactive())
   win.on('closed', () => { win = undefined })
-  win.loadURL(page('character'))
+  win.loadURL(page('character', `?character=${encodeURIComponent(activeCharacter().id)}`))
   return win
 }
 
@@ -330,9 +358,10 @@ function updateTray() {
   const ready = updater?.status.state === 'ready'
   tray.setToolTip(ready ? t('tray.tipReady', { version: updater?.status.version ?? '' }) : 'Aniwaffle Desktop Character')
   const visible = win?.isVisible()
-  // Just these three: calls start from her phone button; a downloaded update installs when Lumi quits.
+  const name = activeCharacter().name
+  // Just these three: calls start from her phone button; a downloaded update installs when the app quits.
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: visible ? t('tray.hide') : t('tray.show'), click: () => (visible ? win?.hide() : showCharacter()) },
+    { label: visible ? t('tray.hide', { name }) : t('tray.show', { name }), click: () => (visible ? win?.hide() : showCharacter()) },
     { label: t('tray.settings'), click: openSettings },
     { label: t('tray.quit'), role: 'quit' },
   ]))
@@ -344,10 +373,10 @@ app.whenReady().then(() => {
     if (!file.startsWith(root + path.sep)) return new Response('not found', { status: 404 })
     return net.fetch(pathToFileURL(file).href)
   })
-  // `npm start` runs Electron's own app: give it Lumi's Dock icon, as the packaged app has.
+  // `npm start` runs Electron's own app: give it our Dock icon, as the packaged app has.
   if (!app.isPackaged) app.dock?.setIcon(path.join(root, 'build/icon.png'))
   loadSettings()
-  tray = new Tray(nativeImage.createFromPath(path.join(root, process.platform === 'win32' ? 'assets/lumi/avatar.png' : 'assets/lumi/tray.png')))
+  tray = new Tray(trayIcon(activeCharacter().id))
   tray.setToolTip('Aniwaffle Desktop Character')
   if (process.platform === 'win32') tray.on('click', () => tray?.popUpContextMenu())
   const character = createCharacter()

@@ -1,112 +1,146 @@
 # Make It Your Own Character
 
-You can swap Lumi out for your own character using **aligned expression PNGs** (required) and **optional green-screen motion clips**. Every voice and emotion tag in Waffle TTS works automatically once your assets are in place.
+Every character in Aniwaffle Desktop Character is a self-contained folder under `assets/characters/<id>/`. Drop a new folder in, restart the app, and it appears automatically in **Settings → Character** — no code changes required.
+
+Compare the two built-in examples in this repo:
+- **`assets/characters/yukino/`** — minimal still-only pack (base pose + 5 expression layers, ~780 KB, zero video clips). Start here!
+- **`assets/characters/lumi/`** — full showcase pack (base pose + 7 expression layers + 11 transparent motion clips).
 
 ---
 
-## 1. Still Expression Layers (Required)
+## Option A: Start with 1 image (30 seconds)
 
-The app composites your character from one base standing image plus pixel-aligned expression layers on the same canvas (for example `970×1280`, transparent PNG).
-
-### Minimum set (4 images)
-| File | What changes | Used for |
-| --- | --- | --- |
-| `neutral.png` | Base half-body standing pose, relaxed closed smile | Idle pose & closed mouth |
-| `mouth-open.png` | Same image, mouth slightly open | Half-loudness lip-sync |
-| `smile-open.png` | Same image, open happy mouth | Full-loudness lip-sync |
-| `proud.png` | Same image, eyes gently closed in a smile | Natural blinking & `<embarrassed>` |
-
-### Optional emotion faces (tag-driven)
-| File | Triggered by Waffle TTS tags |
-| --- | --- |
-| `surprised.png` | `<surprised>` |
-| `laugh.png` | `[laughing]` |
-| `sparkle.png` | `<happy>` lines ending in `！` |
-| `startled.png` | `[gasping]` or `<surprised><shouting>` |
-
-### Prompting an image generator / editor
-Start from a clean front-facing half-body standing still with **~15% breathing room** on all sides so hands and hair stay inside the frame.
-
-When generating each expression diff (Nano Banana, GPT Image, or any image-to-image editor), pass `neutral.png` as the reference and lock everything except the target feature:
-
-```text
-Keep the exact same character, pose, framing, camera angle, hair, outfit,
-lighting, and canvas alignment as the reference image. Do not shift or rescale
-the body. Change ONLY the facial expression:
-```
-
-Append one target per image:
-- **`mouth-open.png`**: `mouth slightly open in a relaxed speaking shape, eyes unchanged.`
-- **`smile-open.png`**: `happy open-mouth smile while speaking, eyes unchanged.`
-- **`proud.png`**: `both eyes gently closed in a warm smile, mouth unchanged.`
-- **`surprised.png`**: `wide bright surprised eyes and slightly raised brows, mouth unchanged.`
-- **`laugh.png`**: `eyes squeezed shut happily with soft cheek blush, mouth unchanged.`
-- **`sparkle.png`**: `bright sparkling starry eyes with soft cheek blush, mouth unchanged.`
-- **`startled.png`**: `comic shock blank white eyes with tiny pupils, mouth unchanged.`
-
-Point `SRC` in `scripts/build-lumi.py` at the folder holding your aligned PNGs, adapt the mouth/eye crop boxes to your character's face coordinates, and run:
+If you already have a single front-facing character illustration (transparent PNG, or on a plain solid/green background), you can bring her onto your desktop immediately:
 
 ```bash
-python3 scripts/build-lumi.py
+pip install pillow numpy
+python3 scripts/build-character.py \
+  --src path/to/character.png \
+  --name "Miko" \
+  --preview /tmp/miko-preview.png
 ```
 
-This crops each expression to its minimal aligned layer (`assets/lumi/*.webp`) and writes `assets/lumi/layers.json`.
+`build-character.py` automatically:
+1. Removes solid `#00FF00` green-screen or flat outer backgrounds.
+2. Frames the character cleanly onto `970×1280` with uncut head/hair.
+3. Creates `assets/characters/miko/` with `neutral.webp`, `layers.json`, `clips/clips.json` (`{}`), `avatar.png`, `tray.png`, `tray@2x.png`, and `character.json`.
+
+Run `npm start`, open **Settings → Character**, and pick **Miko**. She will already breathe, speak with Aniwaffle TTS, and react with hops, leans, and scale cues.
 
 ---
 
-## 2. Motion Video Clips (Optional)
+## Option B: Add aligned expressions (lip-sync, blinking & emotion tags)
 
-Motion clips give your character natural hand gestures while speaking. The app plays transparent VP9 WebM clips (`assets/lumi/clips/*.webm`) and overlays your real-time mouth layers onto the tracked face (`clips.json`).
+To add animated lip-sync, natural blinking, laughing, and starry eyes, place `neutral` plus any subset of expression images in one folder and re-run the exact same script.
 
-### Best practice: First + Last Frame on flat green
-Place `neutral.png` onto a flat solid chroma-key green background (`#00FF00`) with the exact same framing (`still.png`).
+### Recommended starter set (6 images — same setup as Yukino)
 
-When generating gesture clips with a video model (Seedance, MiniMax, Kling, etc.), **use First + Last Frame mode with that same green-screen still as both the first and last frame**. Every gesture then starts and ends cleanly in the resting standing pose, looping smoothly without pose jumps or color drift.
+| File (`.png`/`.jpg`/`.webp`) | What changes | Triggered by |
+| --- | --- | --- |
+| `neutral` *(required)* | Front-facing standing pose, relaxed closed smile | Idle pose & closed mouth |
+| `mouth-open` | Mouth slightly open in a relaxed speaking shape | Half-volume lip-sync |
+| `smile-open` | Happy open-mouth smile while speaking | Full-volume lip-sync |
+| `blink` *(or `proud`)* | Both eyes gently closed in a warm smile, mouth closed | Natural blinking & `<embarrassed>` |
+| `laugh` | Eyes squeezed shut happily + soft cheek blush, mouth closed | `[laughing]` |
+| `sparkle` | Bright starry sparkling eyes + soft cheek blush, mouth closed | `<happy>` lines ending in `！` |
 
-### Shared prompt prefix (append to every gesture)
+Optional extras if you want them: `surprised` (wide surprised eyes for `<surprised>`) and `startled` (comic-shock blank white eyes for `[gasping]` / `<surprised><shouting>`). Any omitted layer is safely skipped.
+
+### Prompting tips: turning a character sheet into `neutral`
+
+If you only have a multi-view character sheet or reference drawing, generate a clean `neutral` base pose first (3:4 portrait, e.g. Nano Banana / GPT Image / Flux Kontext):
+
+```text
+Front-facing thigh-up standing anime portrait of the exact character from the
+reference image, keeping the exact hairstyle, accessories, eye color, and outfit.
+Centered vertically with ~10% headroom above the hair/buns, arms relaxed at her
+sides, looking directly forward with a gentle closed-mouth smile.
+Clean crisp anime cel-shaded lineart. Placed on a completely flat solid chroma-key
+bright green (#00FF00) background with zero gradients, shadows, or text.
+```
+
+### Prompting tips: generating pixel-locked expressions from `neutral`
+
+Pass **`neutral`** as the image reference into your image editor (keep aspect ratio identical to `neutral`) and use this locked prefix:
+
+```text
+Edit ONLY the facial expression of the character in the reference image.
+Keep the EXACT same framing, camera angle, body pose, head position, hair,
+outfit, lighting, and flat solid bright green (#00FF00) background pixel-for-pixel.
+Do NOT shift, zoom, or rescale the character.
+```
+
+Append one target per output image:
+
+- **`mouth-open`**: `Change ONLY her mouth to be slightly open in a relaxed natural speaking shape. Keep her eyes and eyebrows completely identical to the reference.`
+- **`smile-open`**: `Change ONLY her mouth to a happy, wider open-mouth smile while speaking. Keep her eyes and eyebrows completely identical to the reference.`
+- **`blink`**: `Change ONLY her eyes to be gently closed in a warm, happy curved-arc smile (both eyelids closed smoothly). Keep her closed mouth completely identical to the reference.`
+- **`laugh`**: `Change ONLY her eyes to be squeezed happily shut in joyful curved laughing arcs with a soft rosy cheek blush. Keep her closed mouth completely identical to the reference.`
+- **`sparkle`**: `Change ONLY her eyes to be bright, wide, sparkling with glowing four-point stars inside and add a soft rosy cheek blush. Keep her closed mouth completely identical to the reference.`
+- **`surprised`** *(optional)*: `Change ONLY her eyes to wide bright surprised eyes with slightly raised eyebrows. Keep her closed mouth completely identical to the reference.`
+- **`startled`** *(optional)*: `Change ONLY her eyes to comic-shock blank white eyes with tiny startled pupils. Keep her closed mouth completely identical to the reference.`
+
+### Build and visually verify
+
+```bash
+python3 scripts/build-character.py \
+  --src path/to/miko-art/ \
+  --name "Miko" \
+  --preview /tmp/miko-preview.png
+```
+
+`build-character.py` auto-aligns minor 1–6 px generation drift against `neutral`, auto-detects mouth and eye diff regions (no manual pixel coordinates), and outputs a contact sheet at `/tmp/miko-preview.png` so you can check every expression and the Settings avatar at a glance.
+
+---
+
+## Option C: Add motion gesture clips (optional)
+
+If you want your character to wave, nod, point, or cheer while talking (like Lumi), generate 4–5 second gesture videos on a flat `#00FF00` green screen using **First + Last Frame mode** (passing your green-screen `neutral` as both the first AND last frame so every clip starts and ends seamlessly in her standing pose).
+
+### Shared video prompt prefix
+
 ```text
 Flat solid chroma-key bright green (#00FF00) background with no shadows,
-gradients, or studio lighting falloff. Locked static camera with no zoom, pan,
-or tilt. Keep the exact same character design, proportions, hair, and outfit
-from the reference frame. Keep elbows tucked close to the body so hands and
-fingers never leave the frame. Keep her mouth gently closed the whole time.
+gradients, or lighting falloff. Locked static camera with no zoom, pan, or tilt.
+Keep the exact same character design, proportions, hair, and outfit from the
+reference frame. Keep elbows tucked close so hands and fingers never leave the
+frame. Keep her mouth gently closed throughout the clip.
 ```
 
-### Starter gesture prompts (4–5 seconds each)
-- **`hello` (greeting)**: `Raise one hand beside her shoulder and wave warmly with an open palm while keeping the other arm relaxed at her side, then return cleanly to the resting pose.`
-- **`nod` (explaining / agreeing)**: `Keep both arms relaxed at her sides. Lean slightly forward and give two gentle friendly nods, then return to the resting pose.`
-- **`point` (highlighting a point)**: `Lift one hand beside her cheek with the index finger pointing upward while keeping the other arm relaxed down, then lower the hand back to rest.`
-- **`cheer` (excited / happy)**: `Raise one hand in front of her chest into a small energetic fist pump with a cheerful nod while the other arm stays down, then return to rest.`
-- **`bye` (closing)**: `Raise one hand beside her face and wave goodbye happily with a slight head tilt while the other arm stays down, then lower the hand back to rest.`
+### Starter gesture clips (name files `<gesture>.mp4`)
 
-### Processing clips into the app
-Point `SRC` and the `CLIPS` map (plus face/mouth coordinates) in `scripts/build-clips.py` at your green-screen MP4 clips and `still.png`, then run:
+- **`hello.mp4`**: `Raise one hand beside her shoulder and wave warmly with an open palm while keeping the other arm relaxed at her side, then return cleanly to the resting pose.`
+- **`nod.mp4`**: `Keep both arms relaxed at her sides. Lean slightly forward and give two gentle friendly nods, then return to the resting pose.`
+- **`point.mp4`**: `Lift one hand beside her cheek with the index finger pointing upward while keeping the other arm relaxed down, then lower the hand back to rest.`
+- **`cheer.mp4`**: `Raise one hand in front of her chest into a small energetic fist pump with a cheerful nod while the other arm stays down, then return to rest.`
+- **`bye.mp4`**: `Raise one hand beside her face and wave goodbye happily with a slight head tilt while the other arm stays down, then lower the hand back to rest.`
+
+### Process clips into your character pack
 
 ```bash
-python3 scripts/build-clips.py
+pip install opencv-python-headless pillow numpy   # plus ffmpeg with libvpx-vp9
+python3 scripts/build-clips.py \
+  --character miko \
+  --clips-dir path/to/miko-clips/
 ```
 
-`build-clips.py` tracks the face frame by frame, ensures a clean closed mouth across every frame, keys the green screen, aligns colors to `neutral.png`, and writes transparent VP9 WebM clips plus `assets/lumi/clips/clips.json`. (To start still-only without motion clips, set `assets/lumi/clips/clips.json` to `{}`.)
+`build-clips.py` reads `assets/characters/miko/neutral.webp` and `layers.json` automatically, tracks the face frame by frame, ensures a clean closed mouth across every frame so live lip-sync overlays stay crisp, keys the green screen, color-matches to `neutral.webp`, and writes transparent VP9 `.webm` clips plus `clips/clips.json`.
 
 ---
 
-## 3. Customize with a Coding Agent
+## Hand it to your coding agent
 
-This repository includes [`AGENTS.md`](../AGENTS.md) with the exact coordinate-adaptation, still-only fallback (`clips.json = {}`), and source-file checklist for coding agents.
-
-Hand this repository directly to Claude Code, Codex, or Cursor:
+Clone this repo and paste this into your coding agent (along with your character image):
 
 ```text
-Read AGENTS.md, README.md, and docs/CUSTOM_CHARACTER.md.
+Read AGENTS.md and docs/CUSTOM_CHARACTER.md.
 
-Help me build my own desktop character powered by Waffle TTS:
-1. Configure my Aniwaffle API key, Waffle TTS voice, and LLM key.
-2. Replace the default character with my own artwork — if I only have one base image,
-   give me the expression and optional green-screen gesture video prompts from
-   docs/CUSTOM_CHARACTER.md first:
-   - Still expression layers (required): base standing PNG plus aligned mouth, blink,
-     and expression PNGs, processed with scripts/build-lumi.py adapted to my character.
-   - Motion video clips (optional): green-screen gesture videos processed with
-     scripts/build-clips.py into clips.json (or set clips.json to {} to start still-only).
-3. Update the character name, persona prompt, and Waffle emotion/spatial tags, then run npm test.
+I want to add my own character to Aniwaffle Desktop Character using this image: [attach or paste image path].
+Her name is [Name] and her vibe is [2–3 personality traits].
+
+1. Build her character pack into assets/characters/<id>/ using scripts/build-character.py
+   (if you have an image-editing tool, generate the 5 aligned expression edits on #00FF00 green first;
+   otherwise build from my image now and give me the exact expression prompts so we can add lip-sync & blinks next).
+2. Inspect the generated preview sheet to verify clean cutout edges, aligned overlays, and an uncut head avatar.
+3. Run npm test and launch the app so I can select her in Settings → Character.
 ```

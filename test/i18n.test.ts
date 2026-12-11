@@ -17,7 +17,7 @@ test('every key the code uses exists', () => {
     const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
     for (const [, key] of text.matchAll(/\bt\('([\w.:-]+)'/g)) used.add(key)
     for (const [, key] of text.matchAll(/data-t(?:-\w+)?="([\w.:-]+)"/g)) used.add(key)
-    for (const [, key] of text.matchAll(/'((?:missing|bar|update|tray|dialog|error|voices|key)\.\w+)'/g)) used.add(key)
+    for (const [, key] of text.matchAll(/'((?:missing|bar|update|tray|dialog|error|voices|key)\.(?!png\b|webp\b|json\b)\w+)'/g)) used.add(key)
   }
   assert.ok(used.size > 60, `found only ${used.size}`)
   for (const key of used) assert.ok(key in STRINGS.en, key)

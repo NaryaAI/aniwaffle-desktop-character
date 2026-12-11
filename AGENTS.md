@@ -1,63 +1,139 @@
-# Coding Agent Guide (`aniwaffle-desktop-character`)
+# Coding Agent Playbook (`aniwaffle-desktop-character`)
 
-This repository ships an Electron desktop character powered by Waffle TTS with a complete local voice-agent loop already wired up. Use this guide when helping a user set up, customize, or replace the default character (**Lumi**) with their own character.
+This repository is a complete local desktop voice-character app powered by **Aniwaffle TTS**. Character packs live under `assets/characters/<id>/` and are **auto-discovered** in **Settings → Character** with zero application code changes required.
 
----
+- `assets/characters/lumi/` — full showcase pack (expressions + 11 VP9 motion clips).
+- `assets/characters/yukino/` — lightweight still-only reference pack (neutral + 5 expression layers, zero video clips).
 
-## Important: Pre-built Assets vs. User Source Files
-
-- `assets/lumi/` contains the pre-built runtime assets for the default character (`neutral.webp`, aligned face layers, `layers.json`, `tray*.png`, `avatar.png`, and `clips/*.webm` + `clips/clips.json`).
-- **The raw source drawings and green-screen clips used to build Lumi are not committed to this repository.**
-- Do **not** run `scripts/build-lumi.py` or `scripts/build-clips.py` as-is before pointing `SRC` at the user's own artwork folder and adapting the face/mouth coordinates to match the user's character.
+Use this playbook whenever a user asks you to put their own character image into the app, create expression layers, add optional gesture clips, or customize behavior.
 
 ---
 
-## Playbook: Replacing Lumi with the User's Character
+## Workflow: Putting the User's Character into the App
 
-Follow these steps in order:
+### Step 1: Inspect the user's input image(s)
 
-### 1. Check what artwork the user has right now
-Ask the user what they already have:
-- **Option A — Only a character idea or 1 standing image**: Share the exact image-editing prompts (and optional First + Last Frame green-screen video prompts) from [`docs/CUSTOM_CHARACTER.md`](docs/CUSTOM_CHARACTER.md) so they can generate aligned expression PNGs (and optionally gesture MP4s) first.
-- **Option B — Aligned expression PNGs ready**: Proceed to Step 2.
-- **Option C — Expression PNGs + green-screen gesture MP4s ready**: Proceed to Steps 2 and 3.
+Look at what the user provided:
 
-### 2. Build still expression layers (`scripts/build-lumi.py`) — Required
-1. Point `SRC` in `scripts/build-lumi.py` at the folder holding the user's transparent, pixel-aligned PNGs (all on the same canvas size, e.g. `970×1280`):
-   - **Minimum set (4 files)**: `neutral.png`, `mouth-open.png`, `smile-open.png`, `proud.png` (eyes closed in a smile, used for blinking and `<embarrassed>`).
-   - **Optional tag faces**: `surprised.png`, `laugh.png`, `sparkle.png`, `startled.png`.
-2. **Inspect the user's `neutral.png` before running anything.** Measure the canvas dimensions `(W, H)` and locate the user's actual:
-   - Mouth ellipse (`mouth = ellipse(...)`)
-   - Eye/brow/cheek diff region inside `eyes(name)` (`diff` y/x clamps and mouth exclusion ellipse)
-   - Menu bar / Settings avatar crop (`face = ...crop(...)`)
-   - macOS app icon head crop (`head = ...crop(...)`)
-   Update those coordinates in `scripts/build-lumi.py` — do not leave Lumi's hardcoded coordinates unchanged if the new character's face sits elsewhere.
-3. **If the user omits any optional faces** (`surprised`, `laugh`, `sparkle`, `startled`), remove those entries from `scripts/build-lumi.py`, remove them from `FACES` in `src/renderer/character.ts`, and remove their `<img>` tags in `src/renderer/character.html` (or point unused tag mappings in `spanFace` / `SOUNDS` to faces they did provide).
-4. Run `python3 scripts/build-lumi.py` (requires `Pillow` and `numpy`).
-5. Visually inspect the generated `assets/lumi/*.webp`, `assets/lumi/tray@2x.png`, `assets/lumi/avatar.png`, and `build/icon.png` to confirm clean crops with no stray hair, ear, or chin artifacts.
+1. **A character reference sheet (multiple angles / turnaround / small expression panels)**
+   - Do **not** pass a multi-view turnaround sheet directly to `build-character.py` as `neutral`.
+   - Either crop out a clean front standing pose (if high-res and clean), or use an image generation/editing model (or ask the user to generate one using the prompt in `docs/CUSTOM_CHARACTER.md`) to produce a clean **3:4 front-facing upper-body/thigh-up standing portrait (`neutral.png`) on a flat solid chroma-key bright green (`#00FF00`) background** with the character centered and ~10% headroom above hair/ears/buns.
+2. **A single standing character image (PNG/JPG/WebP, transparent or plain background)**
+   - You can build a working character pack **immediately** (Step 2A), AND offer/generate the 5 matching expression edits (Step 2B) so the character lip-syncs, blinks, laughs, and gets starry eyes.
+3. **A folder of `neutral` + aligned expression images**
+   - Proceed straight to Step 2B.
 
-### 3. Handle motion video clips (`scripts/build-clips.py`) — Optional
-- **If the user has NO motion clips yet (still-only mode)**:
-  - Write `{}` to `assets/lumi/clips/clips.json` and delete the old Lumi `.webm` files from `assets/lumi/clips/`.
-  - `src/renderer/character.ts` checks `if (!clips[name]) return stopClip()`, so the app runs cleanly on stills + loudness lip-sync + natural blinking + CSS emotion poses/moves (`hop`, `shy`, `whisper`, `shout`).
-- **If the user DOES provide green-screen gesture MP4s**:
-  1. Point `SRC` in `scripts/build-clips.py` at the folder containing the user's green-screen resting still (`art/still.png`, solid `#00FF00` background with the same framing as `neutral.png`) and gesture clips (`clips/<id>-lip.mp4`, or adjust the path template to match their filenames).
-  2. Update `scripts/build-clips.py` for the new character:
-     - `CLIPS` map (gesture name → clip filename stem) and `ORDER` (if any clip needs ping-pong return)
-     - Canvas dimensions `AW, AH` and output `OUT_W, OUT_H` (matching the aspect ratio of `neutral.png`)
-     - Face & head tracking boxes (`FACE`, `HEADBOX`), mouth box (`X0, Y0, X1, Y1`), closed-mouth patch oval (`CLOSED_OVAL`), and cheek skin sample patch (`ck`)
-  3. Update `src/shared/gestures.ts` (`RULES`, `WAVES`, `PLAIN`) if the user's clip names differ from the default set.
-  4. Run `python3 scripts/build-clips.py` (requires `opencv-python-headless`, `numpy`, and `ffmpeg` with `libvpx-vp9`).
-  5. Verify `lost == 0` in the script output and visually inspect several decoded frames from the generated `assets/lumi/clips/*.webm` to confirm clean alpha edges and a clean closed mouth.
+---
 
-### 4. Update character name, persona, and Waffle TTS voice
-- **Persona & Waffle TTS tag instructions**: `src/main/agent.ts` (`DEFAULT_PERSONA`, `waffleTagRules`)
-- **Default Waffle voice ID & model**: `src/main/main.ts` (`defaults.aniwaffle.voiceId`, `defaults.aniwaffle.model`)
-- **UI labels, window titles & tray strings**: `src/shared/i18n.ts`, `src/renderer/character.html`, `src/renderer/settings.html`, `src/main/main.ts`
-- **Tag-to-expression & motion rules**: `src/renderer/character.ts` (`spanFace`, `POSES`, `ENTER`, `SOUNDS`, `MOVES`) and `src/shared/gestures.ts`
+### Step 2A: Fast path — single image working in 30 seconds
 
-### 5. Verify before finishing
+Requires Python 3 with `pillow` and `numpy` (`pip install pillow numpy`).
+
 ```bash
-npm test      # TypeScript check + offline unit tests
-npm start     # Compile and launch Electron locally to verify lip-sync, blinks, tags, and clips
+python3 scripts/build-character.py \
+  --src path/to/character.png \
+  --name "Miko" \
+  --preview /tmp/miko-preview.png
 ```
+
+What `scripts/build-character.py` automatically does (no manual pixel coordinates needed):
+- Removes solid `#00FF00` green-screen or flat outer backgrounds while protecting interior colors (e.g. mint eyes, white shirts).
+- Scales and frames onto the standard `970×1280` transparent canvas.
+- Writes `assets/characters/miko/`:
+  - `neutral.webp`
+  - `layers.json`
+  - `clips/clips.json` (`{}` — still-only mode)
+  - `avatar.png` (full uncut head + hair for Settings)
+  - `tray.png` & `tray@2x.png` (circular face icon for tray / menu bar)
+  - `character.json` (name, default Aniwaffle voice ID, default persona)
+
+Visually inspect `/tmp/miko-preview.png` to verify clean background removal and uncut head framing.
+
+---
+
+### Step 2B: Full expression pack (recommended — lip-sync, blinks & emotion tags)
+
+To give the character natural speaking mouths, blinking, laughing, and starry-eye reactions, put `neutral` plus any subset of pixel-locked expression edits in one folder:
+
+| Filename (`.png`/`.jpg`/`.webp`) | What changes (everything else pixel-locked) | Drives |
+| --- | --- | --- |
+| `neutral` *(required)* | Front-facing standing pose, relaxed closed smile | Idle pose & closed mouth |
+| `mouth-open` | Mouth slightly open in a relaxed speaking shape | Half-volume lip-sync |
+| `smile-open` | Happy open-mouth smile while speaking | Full-volume lip-sync |
+| `blink` *(or `proud`)* | Eyes gently closed in a warm smile, mouth closed | Natural blinking & `<embarrassed>` |
+| `laugh` | Eyes squeezed shut happily (`><` / curved arcs) + soft cheek blush, mouth closed | `[laughing]` |
+| `sparkle` | Bright glowing starry eyes + soft cheek blush, mouth closed | `<happy>` lines ending in `！` |
+| `surprised` *(optional)* | Wide surprised eyes + slightly raised brows, mouth closed | `<surprised>` |
+| `startled` *(optional)* | Comic-shock blank white eyes, mouth closed | `[gasping]` / `<surprised><shouting>` |
+
+- **If you have an image-editing tool available**, generate the 5 expression edits (`mouth-open`, `smile-open`, `blink`, `laugh`, `sparkle`) directly using `neutral` as the reference image and the exact locked prompts in [`docs/CUSTOM_CHARACTER.md`](docs/CUSTOM_CHARACTER.md).
+- **If you do not have an image-editing tool**, give the user the exact copy-paste prompts from [`docs/CUSTOM_CHARACTER.md`](docs/CUSTOM_CHARACTER.md) and ask them to save the outputs in one folder.
+
+Then run **one command**:
+
+```bash
+python3 scripts/build-character.py \
+  --src path/to/miko-art/ \
+  --name "Miko" \
+  --voice-id builtin_voice_051 \
+  --persona "You are Miko, ..." \
+  --preview /tmp/miko-preview.png
+```
+
+`scripts/build-character.py` automatically aligns any 1–6 px generation drift against `neutral`, auto-detects the mouth and eye/blush diff regions, crops minimal lossless `.webp` layers, and writes `layers.json`. Any omitted optional layer (such as `surprised` or `startled`) is safely skipped by the renderer.
+
+**Always inspect `--preview` before finishing**:
+- Check that no green/background halo remains on hair or clothing edges.
+- Check that `mouth-open` and `smile-open` sit seamlessly on the face without clipping the chin or nose.
+- Check that `proud` (blink), `laugh`, and `sparkle` keep the exact same head/hair alignment with no seam.
+- Check that `avatar.png` shows the entire head and hair (ears, buns, bows) without cropping them off.
+
+---
+
+### Step 3: Optional motion gesture clips (`scripts/build-clips.py`)
+
+Only needed if the user wants animated arm/body gestures in addition to still expressions. Otherwise leave `clips/clips.json` as `{}` (the default — works just like `yukino`).
+
+If the user provides green-screen gesture videos (`hello.mp4`, `nod.mp4`, `point.mp4`, `cheer.mp4`, `bye.mp4`, `listen.mp4`, `ask.mp4`, `onemore.mp4`, `size.mp4`, `me.mp4`, `startle.mp4`) created using the First+Last-Frame prompts in [`docs/CUSTOM_CHARACTER.md`](docs/CUSTOM_CHARACTER.md):
+
+```bash
+# Requires: pip install opencv-python-headless pillow numpy, plus ffmpeg with libvpx-vp9
+python3 scripts/build-clips.py \
+  --character miko \
+  --clips-dir path/to/miko-clips/
+```
+
+`scripts/build-clips.py` reads `assets/characters/<id>/neutral.webp` and `layers.json` automatically — no hardcoded coordinates to edit. Check that `lost == 0` in the printed report and visually inspect a couple frames of the resulting `.webm` clips to verify clean closed mouths and transparent edges.
+
+---
+
+### Step 4: Configure persona & voice (optional)
+
+Users can already change **Character**, **Aniwaffle TTS voice**, **LLM**, **Speech recognition**, and **Persona** directly in the app's Settings window with zero code changes.
+
+To set good defaults for a new character pack, either pass `--voice-id` and `--persona` to `scripts/build-character.py` or edit `assets/characters/<id>/character.json`:
+
+```json
+{
+  "id": "miko",
+  "name": "Miko",
+  "defaultVoiceId": "builtin_voice_065",
+  "defaultPersona": "You are Miko, ..."
+}
+```
+
+Do **not** hardcode character-specific logic into `src/` unless the user explicitly asks to customize app behavior (`src/renderer/character.ts` for new CSS moves/tag mappings, `src/shared/gestures.ts` for custom gesture trigger rules, `src/main/agent.ts` for LLM/tag rules).
+
+---
+
+### Step 5: Verify before handing back
+
+```bash
+npm run build
+npm test
+npm start
+```
+
+Note: In environments where `ELECTRON_RUN_AS_NODE=1` is exported in the shell, launch Electron with `env -u ELECTRON_RUN_AS_NODE npx electron .` (and make sure no installed copy of Aniwaffle Desktop Character is already running, since the app enforces a single instance).
+
+Tell the user to open **Settings → Character** and pick their new character.
