@@ -196,6 +196,7 @@ async function speak(ws: WebSocket, config: WaffleConfig, texts: AsyncIterable<T
   let bytes = new PcmFrames(RATE, config.channels, FRAME)
   const finished = new Promise<void>((resolve, reject) => {
     ws.on('message', (data) => {
+      if (signal.aborted) return // audio still arrives while the socket closes, and LiveKit's queue is closed by then
       const event = JSON.parse(String(data))
       if (event.event === 'audio') {
         if (typeof event.channels === 'number' && event.channels > 0 && event.channels !== bytes.channels) {

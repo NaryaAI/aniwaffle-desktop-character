@@ -149,3 +149,21 @@ test('stereo stream flushes nested position spans and emits valid 2-channel fram
   const said = events.slice(1).join('').split('flush')
   assert.deepEqual(said, ['<left:near><whispering>ひみつだよ。</whispering></left:near>', '<right:far><happy>やっほー！</happy></right:far>', 'stop'])
 })
+
+test('audio still on its way when she is interrupted is dropped', async () => {
+  const { WebSocketServer } = await import('ws')
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  await new Promise((resolve) => server.once('listening', resolve))
+  const audio = JSON.stringify({ event: 'audio', channels: 1, format: 'pcm_48000', audio: Buffer.alloc(9600).toString('base64') })
+  server.on('connection', (ws) => ws.once('message', () => {
+    for (let i = 0; i < 50; i++) ws.send(audio)
+  }))
+  const waffle = new WaffleTTS({ apiKey: 'x', baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, voiceId: 'v' })
+  const stream = waffle.stream()
+  stream.pushText('こんにちは。')
+  for await (const _ of stream) break
+  stream.close()
+  await new Promise((resolve) => setTimeout(resolve, 200)) // an uncaught "Queue is closed" here would fail the test
+  await waffle.close()
+  server.close()
+})
