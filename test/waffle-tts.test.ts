@@ -53,7 +53,7 @@ test('PcmFrames preserves stereo channels and computes accurate samplesPerChanne
   assert.equal(tail[0].data[1], -5678)
 })
 
-for (const warm of [false, true]) test(`streams 24 kHz audio for LLM-style deltas${warm ? ', prewarmed' : ''}`, { skip: !key && 'needs ANIWAFFLE_API_KEY' }, async () => {
+for (const warm of [false, true]) test(`streams 48 kHz audio for LLM-style deltas${warm ? ', prewarmed' : ''}`, { skip: !key && 'needs ANIWAFFLE_API_KEY' }, async () => {
   const waffle = new WaffleTTS({ apiKey: key!, baseUrl: process.env.ANIWAFFLE_URL, voiceId: 'builtin_voice_051' })
   if (warm) {
     waffle.prewarm()
@@ -67,12 +67,12 @@ for (const warm of [false, true]) test(`streams 24 kHz audio for LLM-style delta
   for await (const ev of stream) {
     if (typeof ev === 'symbol') break
     first ??= performance.now() - started
-    assert.equal(ev.frame.sampleRate, 24000)
+    assert.equal(ev.frame.sampleRate, 48000)
     samples += ev.frame.samplesPerChannel
     if (ev.final) finals++
   }
-  console.log(`first audio ${Math.round(first ?? NaN)} ms, ${(samples / 24000).toFixed(2)} s of audio`)
-  assert.ok(samples / 24000 > 1, 'at least a second of speech')
+  console.log(`first audio ${Math.round(first ?? NaN)} ms, ${(samples / 48000).toFixed(2)} s of audio`)
+  assert.ok(samples / 48000 > 1, 'at least a second of speech')
   assert.equal(finals, 1)
 })
 
@@ -122,7 +122,7 @@ test('stereo stream flushes nested position spans and emits valid 2-channel fram
       const event = JSON.parse(String(data))
       events.push(event.event === 'text' ? event.text : event.event)
       if (event.event === 'stop') {
-        ws.send(JSON.stringify({ event: 'audio', channels: 2, format: 'pcm_24000', audio: Buffer.from(stereoChunk.buffer).toString('base64') }))
+        ws.send(JSON.stringify({ event: 'audio', channels: 2, format: 'pcm_48000', audio: Buffer.from(stereoChunk.buffer).toString('base64') }))
         ws.send('{"event":"finish"}')
       }
     })
@@ -141,11 +141,29 @@ test('stereo stream flushes nested position spans and emits valid 2-channel fram
   }
   await waffle.close()
   server.close()
-  assert.equal(frames.length, 2) // 40 ms of audio in 20 ms frames
+  assert.equal(frames.length, 1)
   assert.equal(frames[0].channels, 2)
-  assert.equal(frames[0].samplesPerChannel, 480)
+  assert.equal(frames[0].samplesPerChannel, 960)
   assert.equal(frames[0].data[0], 9000)
   assert.equal(frames[0].data[1], -3000)
   const said = events.slice(1).join('').split('flush')
   assert.deepEqual(said, ['<left:near><whispering>ひみつだよ。</whispering></left:near>', '<right:far><happy>やっほー！</happy></right:far>', 'stop'])
+})
+
+test('audio still on its way when she is interrupted is dropped', async () => {
+  const { WebSocketServer } = await import('ws')
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
+  await new Promise((resolve) => server.once('listening', resolve))
+  const audio = JSON.stringify({ event: 'audio', channels: 1, format: 'pcm_48000', audio: Buffer.alloc(9600).toString('base64') })
+  server.on('connection', (ws) => ws.once('message', () => {
+    for (let i = 0; i < 50; i++) ws.send(audio)
+  }))
+  const waffle = new WaffleTTS({ apiKey: 'x', baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, voiceId: 'v' })
+  const stream = waffle.stream()
+  stream.pushText('こんにちは。')
+  for await (const _ of stream) break
+  stream.close()
+  await new Promise((resolve) => setTimeout(resolve, 200)) // an uncaught "Queue is closed" here would fail the test
+  await waffle.close()
+  server.close()
 })

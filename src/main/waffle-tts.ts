@@ -10,7 +10,7 @@ const { name, version } = createRequire(import.meta.url)('../../package.json') a
 /** Sent with every Aniwaffle request, so the service can tell this app's traffic, and its versions, apart. */
 export const USER_AGENT = `${name}/${version}`
 
-const RATE = 24000 // the one rate every plan accepts (Free and Starter refuse 48 kHz); LiveKit resamples to the window's 48 kHz
+const RATE = 48000 // always pcm_48000 (best quality Waffle serves)
 const FRAME = RATE / 50 // 20 ms frames: short lookahead before the first audio
 /** "Speak what you have": LiveKit's flush, as it reaches speak(). */
 const FLUSH = Symbol('flush')
@@ -196,6 +196,7 @@ async function speak(ws: WebSocket, config: WaffleConfig, texts: AsyncIterable<T
   let bytes = new PcmFrames(RATE, config.channels, FRAME)
   const finished = new Promise<void>((resolve, reject) => {
     ws.on('message', (data) => {
+      if (signal.aborted) return // audio still arrives while the socket closes, and LiveKit's queue is closed by then
       const event = JSON.parse(String(data))
       if (event.event === 'audio') {
         if (typeof event.channels === 'number' && event.channels > 0 && event.channels !== bytes.channels) {
@@ -227,7 +228,7 @@ async function speak(ws: WebSocket, config: WaffleConfig, texts: AsyncIterable<T
     }
     ws.send(JSON.stringify({
       event: 'start',
-      request: { voice_id: config.voiceId, model: config.model, output_format: `pcm_${RATE}`, realtime: true },
+      request: { voice_id: config.voiceId, model: config.model, output_format: 'pcm_48000', realtime: true },
     }))
     // Waffle speaks only on flush or stop, so text goes out a finished sentence at a time, each with a flush.
     // (Chunks don't end at sentence ends: LiveKit's markdown filter holds each 。！？ back for the next one.)
