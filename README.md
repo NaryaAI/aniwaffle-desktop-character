@@ -1,6 +1,6 @@
 # Aniwaffle Desktop Character
 
-**Download:** [macOS & Windows installers (Latest Release)](https://github.com/NaryaAI/aniwaffle-desktop-character/releases/latest) · [Watch demo (1:27)](https://media.aniwaffle.com/examples/desktop-character-demo-v5.mp4) · [Aniwaffle](https://aniwaffle.com)
+**Download:** [macOS & Windows installers (Latest Release)](https://github.com/NaryaAI/aniwaffle-desktop-character/releases/latest) · [Watch demo (1:27)](https://media.aniwaffle.com/examples/desktop-character-demo-v5.mp4) · [Aniwaffle](https://aniwaffle.com?utm_source=github&utm_medium=referral&utm_campaign=integration-desktop-character-en)
 
 An expressive AI character that lives on your desktop. Type or talk to her: she replies with **Aniwaffle TTS** voice acting (emotions, laughter, whispers, spatial audio) and acts out her lines with lip-sync, expressions, and optional hand gestures.
 
@@ -28,7 +28,7 @@ npm start
 On first launch, click **Open Settings** and configure:
 
 - **Character:** switch between built-in characters (**Lumi**, **Yukino**) or any custom character pack you add under `assets/characters/`.
-- **Voice · Aniwaffle:** paste your API key (create one at `aniwaffle.com/app/keys`), choose `aniwaffle.com` or `jp.aniwaffle.com`, and pick any Aniwaffle TTS voice and model.
+- **Voice · Aniwaffle:** paste your API key (create one at [`aniwaffle.com/app/keys`](https://aniwaffle.com/app/keys?utm_source=github&utm_medium=referral&utm_campaign=integration-desktop-character-en)), choose `aniwaffle.com` or `jp.aniwaffle.com`, and pick any Aniwaffle TTS voice and model.
 - **Brain · LLM:** choose OpenAI, Anthropic, Google Gemini, xAI, or Groq and add your API key.
 - **Ears · Speech recognition:** choose Soniox, OpenAI, Groq, or **None (typing only)**.
 - **Persona:** edit who the character is right inside Settings (no code needed). Whatever persona you write, the app automatically appends Aniwaffle TTS emotion-tag rules and on-screen acting cues.
